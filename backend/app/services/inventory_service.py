@@ -4,31 +4,34 @@ from app.database.mongodb.connection import MongoDB
 
 
 class InventoryService:
-    """
-    Service responsible for retrieving inventory
-    information from MongoDB.
-    """
-
     COLLECTION_NAME = "inventory"
 
     async def get_inventory(
         self,
         product_id: str,
+        tenant_id: Optional[str] = None,
     ) -> Optional[Dict[str, Any]]:
-        """
-        Retrieve inventory for a product from MongoDB.
-        """
-
         db = MongoDB.get_database()
-
         collection = db[self.COLLECTION_NAME]
 
-        document = await collection.find_one({"product_id": product_id})
+        query: Dict[str, Any] = {"product_id": product_id}
+
+        if tenant_id:
+            query["tenant_id"] = tenant_id
+
+        document = await collection.find_one(query, {"_id": 0})
 
         if document is None:
             return None
 
-        if "_id" in document:
-            document["_id"] = str(document["_id"])
+        # Normalize the field names used by the frontend.
+        document["quantity"] = document.get(
+            "quantity",
+            document.get("available_quantity", 0),
+        )
+        document["warehouse"] = document.get(
+            "warehouse",
+            document.get("warehouse_id"),
+        )
 
         return document

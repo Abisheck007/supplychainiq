@@ -13,18 +13,27 @@ export async function apiRequest<T>(
   options: ApiOptions = {}
 ): Promise<T> {
   const { idempotencyKey, headers: customHeaders, ...request } = options;
-  const headers = new Headers(customHeaders);
 
+  const headers = new Headers(customHeaders);
   headers.set("Accept", "application/json");
 
   if (request.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
 
-  const token = localStorage.getItem("access_token");
+  const normalizedPath = path.replace(/^\/+/, "");
+  const isLoginRequest =
+    normalizedPath.toLowerCase() === "auth/login";
+
+  // Login itself must not use an old access token.
+  const token = isLoginRequest
+    ? null
+    : localStorage.getItem("access_token");
 
   if (token) {
     headers.set("Authorization", `Bearer ${token}`);
+  } else {
+    headers.delete("Authorization");
   }
 
   if (idempotencyKey) {
@@ -32,8 +41,11 @@ export async function apiRequest<T>(
   }
 
   const response = await fetch(
-    `${API_BASE_URL}/${path.replace(/^\/+/, "")}`,
-    { ...request, headers }
+    `${API_BASE_URL}/${normalizedPath}`,
+    {
+      ...request,
+      headers,
+    }
   );
 
   const text = await response.text();
@@ -54,6 +66,18 @@ export async function apiRequest<T>(
       "detail" in data
         ? String(data.detail)
         : `Request failed (${response.status})`;
+
+    // A failed login means invalid credentials or another
+    // login-specific problem. Keep the user on the login page.
+    if (response.status === 401 && !isLoginRequest) {
+      localStorage.removeItem("access_token");
+
+      // Send the user back to login instead of leaving the
+      // application displaying "Invalid or expired access token".
+      if (window.location.pathname !== "/login") {
+        window.location.replace("/login");
+      }
+    }
 
     throw new Error(detail);
   }

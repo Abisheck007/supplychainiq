@@ -114,3 +114,44 @@ class PurchaseOrderService:
 
             existing["_id"] = str(existing["_id"])
             return existing
+
+    @staticmethod
+    async def list_purchase_orders(
+        *,
+        tenant_id: str,
+        limit: int = 100,
+        skip: int = 0,
+    ) -> list[dict[str, Any]]:
+        if not tenant_id:
+            raise ValueError("Authenticated tenant_id is required.")
+
+        db = MongoDB.get_database()
+
+        cursor = (
+            db["purchase_orders"]
+            .find({"tenant_id": tenant_id}, {"_id": 0, "idempotency_key": 0})
+            .sort("created_at", -1)
+            .skip(skip)
+            .limit(limit)
+        )
+
+        return await cursor.to_list(length=limit)
+
+    @staticmethod
+    async def get_purchase_order(
+        *,
+        tenant_id: str,
+        purchase_order_id: str,
+    ) -> dict[str, Any] | None:
+        if not tenant_id:
+            raise ValueError("Authenticated tenant_id is required.")
+
+        db = MongoDB.get_database()
+
+        return await db["purchase_orders"].find_one(
+            {
+                "tenant_id": tenant_id,
+                "purchase_order_id": purchase_order_id,
+            },
+            {"_id": 0, "idempotency_key": 0},
+        )

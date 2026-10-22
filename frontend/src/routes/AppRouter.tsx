@@ -1,12 +1,22 @@
 
 import { Navigate, Route, Routes } from "react-router-dom";
+
 import AppLayout from "../components/layout/AppLayout";
 import DashboardPage from "../pages/DashboardPage";
 import InventoryPage from "../pages/InventoryPage";
 import SuppliersPage from "../pages/SuppliersPage";
 import ProcurementPage from "../pages/ProcurementPage";
+import LoginPage from "../pages/LoginPage";
 
+function RequireAuth({ children }: { children: React.ReactNode }) {
+  const token = localStorage.getItem("access_token");
 
+  if (!token) {
+    return <Navigate to="/login" replace />;
+  }
+
+  return <>{children}</>;
+}
 
 function ComingSoonPage() {
   return (
@@ -20,25 +30,43 @@ function ComingSoonPage() {
 }
 
 export default function AppRouter() {
+  const token = localStorage.getItem("access_token");
+
   return (
     <Routes>
-      <Route element={<AppLayout />}>
-        <Route index element={<DashboardPage />} />
-        <Route path="inventory" element={<InventoryPage />} />
-        <Route path="suppliers" element={<SuppliersPage />} />
-        <Route path="procurement" element={<ProcurementPage />} />
+      <Route
+        path="/login"
+        element={
+          token
+            ? <Navigate to="/dashboard" replace />
+            : <LoginPage />
+        }
+      />
 
-        <Route path="copilot" element={<ComingSoonPage />} />
-        <Route path="workflows" element={<ComingSoonPage />} />
-        <Route path="approvals" element={<ComingSoonPage />} />
-        <Route path="risk" element={<ComingSoonPage />} />
-        <Route path="evaluations" element={<ComingSoonPage />} />
-        <Route path="costs" element={<ComingSoonPage />} />
-        <Route path="observability" element={<ComingSoonPage />} />
-        <Route path="settings" element={<ComingSoonPage />} />
+      <Route
+        element={
+          <RequireAuth>
+            <AppLayout />
+          </RequireAuth>
+        }
+      >
+        <Route path="/" element={<Navigate to="/dashboard" replace />} />
+        <Route path="/dashboard" element={<DashboardPage />} />
+        <Route path="/inventory" element={<InventoryPage />} />
+        <Route path="/suppliers" element={<SuppliersPage />} />
+        <Route path="/procurement" element={<ProcurementPage />} />
 
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="/copilot" element={<ComingSoonPage />} />
+        <Route path="/workflows" element={<ComingSoonPage />} />
+        <Route path="/approvals" element={<ComingSoonPage />} />
+        <Route path="/risk" element={<ComingSoonPage />} />
+        <Route path="/evaluations" element={<ComingSoonPage />} />
+        <Route path="/costs" element={<ComingSoonPage />} />
+        <Route path="/observability" element={<ComingSoonPage />} />
+        <Route path="/settings" element={<ComingSoonPage />} />
       </Route>
+
+      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
 }
