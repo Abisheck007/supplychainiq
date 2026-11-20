@@ -1,12 +1,10 @@
 from datetime import datetime, timezone
 from typing import Any
 
-from app.database.mongodb.connection import MongoDB
+from app.database.mongodb.collections import Collections
 
 
 class AuditService:
-
-    COLLECTION_NAME = "audit_events"
 
     @classmethod
     async def record(
@@ -23,12 +21,14 @@ class AuditService:
         metadata: dict[str, Any] | None = None,
     ) -> str:
 
-        tenant_id = user.get("tenant_id")
-        user_id = user.get("user_id")
+        if not user.get("tenant_id") or not user.get("user_id"):
+            raise ValueError(
+                "Authenticated user and tenant context are required for audit logging."
+            )
 
         document = {
-            "tenant_id": tenant_id,
-            "user_id": user_id,
+            "tenant_id": user["tenant_id"],
+            "user_id": user["user_id"],
             "user_email": user.get("email"),
             "role": user.get("role"),
             "event_type": event_type,
@@ -42,9 +42,7 @@ class AuditService:
             "created_at": datetime.now(timezone.utc),
         }
 
-        database = MongoDB.get_database()
-
-        result = await database[cls.COLLECTION_NAME].insert_one(document)
+        result = await Collections.audit_logs().insert_one(document)
 
         return str(result.inserted_id)
 
@@ -56,10 +54,11 @@ class AuditService:
         limit: int = 100,
     ) -> list[dict[str, Any]]:
 
-        database = MongoDB.get_database()
+        if not user.get("tenant_id"):
+            raise ValueError("Tenant context is required.")
 
         cursor = (
-            database[cls.COLLECTION_NAME]
+            Collections.audit_logs()
             .find(
                 {
                     "tenant_id": user["tenant_id"],
@@ -69,15 +68,13 @@ class AuditService:
                 "created_at",
                 -1,
             )
-            .limit(limit)
+            .limit(max(1, min(limit, 500)))
         )
 
         events = []
 
         async for event in cursor:
-
             event["_id"] = str(event["_id"])
-
             events.append(event)
 
         return events

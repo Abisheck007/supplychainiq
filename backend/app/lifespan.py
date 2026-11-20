@@ -12,6 +12,8 @@ from app.agents.base.agent_registry import agent_registry
 from app.agents.inventory.agent import InventoryAgent
 from app.agents.supplier.agent import SupplierAgent
 from app.tools.procurement.tools import register_procurement_tools
+from app.agents.procurement.agent import ProcurementAgent
+from app.workflows.workflow_registry import register_default_workflows
 
 # ============================================================
 # OpenTelemetry
@@ -81,6 +83,12 @@ async def lifespan(app: FastAPI):
     agent_registry.register(SupplierAgent())
 
     print("[Startup] Supplier agent registered")
+
+    agent_registry.register(ProcurementAgent())
+    print("[Startup] Procurement agent registered")
+
+    register_default_workflows()
+    print("[Startup] Default workflows registered")
 
     # =========================================================
     # Application ready

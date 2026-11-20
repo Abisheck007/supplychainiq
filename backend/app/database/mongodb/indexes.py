@@ -59,6 +59,25 @@ async def create_indexes() -> None:
 
     await Collections.cost_records().create_index([("created_at", -1)])
 
+    # All cost dashboard queries must use authenticated tenant scope.
+    await Collections.cost_records().create_index(
+        [("tenant_id", 1), ("created_at", -1)],
+        name="tenant_cost_created_at",
+    )
+
+    await Collections.cost_records().create_index(
+        [("tenant_id", 1), ("cost_type", 1), ("created_at", -1)],
+        name="tenant_cost_type_created_at",
+    )
+
+    # Legacy cost documents without an idempotency key are not indexed here.
+    await Collections.cost_records().create_index(
+        [("tenant_id", 1), ("idempotency_key", 1)],
+        unique=True,
+        partialFilterExpression={"idempotency_key": {"$type": "string"}},
+        name="unique_tenant_cost_idempotency_key",
+    )
+
     # -------------------------
     # GUARDRAIL EVENTS
     # -------------------------
@@ -122,3 +141,96 @@ async def create_indexes() -> None:
     )
 
     print("[MongoDB] Indexes created successfully")
+
+    # -------------------------
+    # APPROVAL REQUESTS
+    # -------------------------
+
+    # Supports status-filtered approval history
+    await Collections.approval_requests().create_index(
+        [
+            ("tenant_id", 1),
+            ("status", 1),
+            ("created_at", -1),
+        ],
+        name="tenant_approval_status_created_at",
+    )
+
+    # Supports all-status approval history
+    await Collections.approval_requests().create_index(
+        [
+            ("tenant_id", 1),
+            ("created_at", -1),
+        ],
+        name="tenant_approval_created_at",
+    )
+
+    print("[MongoDB] Indexes created successfully")
+    # -------------------------
+    # RISK ASSESSMENTS
+    # -------------------------
+
+    await Collections.risk_assessments().create_index(
+        [
+            ("tenant_id", 1),
+            ("created_at", -1),
+        ],
+        name="tenant_risk_assessments_created_at",
+    )
+
+    await Collections.risk_assessments().create_index(
+        [
+            ("tenant_id", 1),
+            ("assessment_id", 1),
+        ],
+        unique=True,
+        name="unique_tenant_risk_assessment_id",
+    )
+
+    # -------------------------
+    # RISK SCENARIOS
+    # -------------------------
+
+    await Collections.risk_scenarios().create_index(
+        [
+            ("tenant_id", 1),
+            ("created_at", -1),
+        ],
+        name="tenant_risk_scenarios_created_at",
+    )
+
+    await Collections.risk_scenarios().create_index(
+        [
+            ("tenant_id", 1),
+            ("scenario_id", 1),
+        ],
+        unique=True,
+        name="unique_tenant_risk_scenario_id",
+    )
+
+    print("[MongoDB] All indexes created successfully")
+
+    await Collections.workflows().create_index(
+        [
+            ("tenant_id", 1),
+            ("created_at", -1),
+        ],
+        name="tenant_workflows_created_at",
+    )
+
+    await Collections.workflows().create_index(
+        [
+            ("workflow_id", 1),
+            ("tenant_id", 1),
+        ],
+        unique=True,
+        name="unique_tenant_workflow_id",
+    )
+
+    await Collections.workflow_steps().create_index(
+        [
+            ("workflow_id", 1),
+            ("tenant_id", 1),
+        ],
+        name="tenant_workflow_steps",
+    )

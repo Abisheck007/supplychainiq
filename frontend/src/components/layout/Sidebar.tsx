@@ -21,7 +21,7 @@ interface SidebarProps {
 }
 
 const navigation = [
-  { label: "Dashboard", path: "/", icon: LayoutDashboard },
+  { label: "Dashboard", path: "/dashboard", icon: LayoutDashboard },
   { label: "Inventory", path: "/inventory", icon: Boxes },
   { label: "Suppliers", path: "/suppliers", icon: Truck },
   { label: "Procurement", path: "/procurement", icon: PackageSearch },

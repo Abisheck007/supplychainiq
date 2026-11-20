@@ -15,6 +15,11 @@ from app.api.v1.inventory import router as inventory_router
 from app.api.v1.procurement import router as procurement_router
 from app.api.v1 import dashboard
 from app.api.v1.approvals import router as approvals_router
+from app.api.v1.risk import router as risk_router
+from app.api.v1.scenarios import router as scenarios_router
+from app.api.v1.recommendations import router as recommendations_router
+from app.api.v1.copilot import router as copilot_router
+from app.api.v1.workflows import router as workflows_router
 
 api_router = APIRouter()
 
@@ -126,3 +131,22 @@ api_router.include_router(dashboard.router)
 # Approvals
 # ---------------------------------------------------------
 api_router.include_router(approvals_router)
+
+# Risk Analysis
+api_router.include_router(risk_router)
+
+# Risk Scenarios
+api_router.include_router(scenarios_router)
+
+# Risk Recommendations
+api_router.include_router(recommendations_router)
+
+# ---------------------------------------------------------
+# Copilot
+# ---------------------------------------------------------
+api_router.include_router(copilot_router)
+
+# ---------------------------------------------------------
+# Workflows
+# ---------------------------------------------------------
+api_router.include_router(workflows_router)

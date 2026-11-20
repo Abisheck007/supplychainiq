@@ -6,17 +6,7 @@ from fastapi import HTTPException, status
 class AuthorizationService:
     """
     Centralized authorization service for SupplyChainIQ.
-
-    Authentication answers:
-        Who are you?
-
-    Authorization answers:
-        Are you allowed to perform this action?
     """
-
-    # ---------------------------------------------------------
-    # ROLE HIERARCHY
-    # ---------------------------------------------------------
 
     ROLE_LEVELS = {
         "analyst": 10,
@@ -28,10 +18,6 @@ class AuthorizationService:
         "executive": 50,
         "admin": 100,
     }
-
-    # ---------------------------------------------------------
-    # RESOURCE PERMISSIONS
-    # ---------------------------------------------------------
 
     PERMISSIONS = {
         "inventory.read": {
@@ -100,8 +86,10 @@ class AuthorizationService:
         permission: str,
     ) -> bool:
 
-        role = user.get("role")
+        if not isinstance(user, dict):
+            return False
 
+        role = user.get("role")
         allowed_roles = cls.PERMISSIONS.get(permission)
 
         if not allowed_roles:
@@ -117,15 +105,12 @@ class AuthorizationService:
     ) -> None:
 
         if not cls.has_permission(user, permission):
-
-            role = user.get("role")
-
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail={
                     "message": "Permission denied",
                     "permission": permission,
-                    "role": role,
+                    "role": user.get("role") if isinstance(user, dict) else None,
                 },
             )
 
@@ -135,6 +120,9 @@ class AuthorizationService:
         user: dict[str, Any],
         required_role: str,
     ) -> bool:
+
+        if not isinstance(user, dict):
+            return False
 
         role = user.get("role")
 

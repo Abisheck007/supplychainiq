@@ -1,34 +1,22 @@
+from __future__ import annotations
+
 from typing import Any, Dict
+from app.cost.money import nonnegative_decimal, usd
 
 
 class BudgetManager:
-
-    def check_budget(
-        self,
-        *,
-        estimated_cost: float,
-        budget: float,
-    ) -> Dict[str, Any]:
-
-        remaining = budget - estimated_cost
-
-        exceeded = estimated_cost > budget
-
+    def check_budget(self, *, estimated_cost: float, budget: float) -> Dict[str, Any]:
+        estimate = nonnegative_decimal(estimated_cost, name="estimated_cost")
+        ceiling = nonnegative_decimal(budget, name="budget")
+        exceeded = estimate > ceiling
         return {
-            "budget": round(
-                budget,
-                8,
-            ),
-            "estimated_cost": round(
-                estimated_cost,
-                8,
-            ),
-            "remaining": round(
-                remaining,
-                8,
-            ),
+            "budget": usd(ceiling),
+            "estimated_cost": usd(estimate),
+            "remaining": usd(ceiling - estimate) if not exceeded else -usd(estimate - ceiling),
             "exceeded": exceeded,
-            "decision": ("BLOCK" if exceeded else "ALLOW"),
+            "decision": "BLOCK" if exceeded else "ALLOW",
+            "currency": "USD",
+            "note": "Advisory calculation; does not enforce a stored tenant budget",
         }
 
 

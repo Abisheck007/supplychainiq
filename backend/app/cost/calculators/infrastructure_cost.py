@@ -1,38 +1,30 @@
+from __future__ import annotations
+
 from typing import Any, Dict
+from app.cost.money import nonnegative_decimal, usd
 
 
 class InfrastructureCostCalculator:
-
     def calculate(
-        self,
-        *,
-        compute_seconds: float = 0.0,
+        self, *, compute_seconds: float = 0.0,
         compute_rate_per_hour: float = 0.0,
         storage_gb_hours: float = 0.0,
         storage_rate_per_gb_hour: float = 0.0,
     ) -> Dict[str, Any]:
-
-        compute_cost = (compute_seconds / 3600) * compute_rate_per_hour
-
-        storage_cost = storage_gb_hours * storage_rate_per_gb_hour
-
-        total_cost = compute_cost + storage_cost
-
+        seconds = nonnegative_decimal(compute_seconds, name="compute_seconds")
+        compute_rate = nonnegative_decimal(compute_rate_per_hour, name="compute_rate_per_hour")
+        gb_hours = nonnegative_decimal(storage_gb_hours, name="storage_gb_hours")
+        storage_rate = nonnegative_decimal(storage_rate_per_gb_hour, name="storage_rate_per_gb_hour")
+        compute_cost = (seconds / 3600) * compute_rate
+        storage_cost = gb_hours * storage_rate
         return {
-            "compute_seconds": compute_seconds,
-            "compute_cost": round(
-                compute_cost,
-                8,
-            ),
-            "storage_gb_hours": storage_gb_hours,
-            "storage_cost": round(
-                storage_cost,
-                8,
-            ),
-            "total_cost": round(
-                total_cost,
-                8,
-            ),
+            "compute_seconds": float(seconds),
+            "compute_cost": usd(compute_cost),
+            "storage_gb_hours": float(gb_hours),
+            "storage_cost": usd(storage_cost),
+            "total_cost": usd(compute_cost + storage_cost),
+            "currency": "USD",
+            "is_estimate": True,
         }
 
 

@@ -66,3 +66,35 @@ class Collections:
     @staticmethod
     def purchase_orders():
         return MongoDB.get_database()["purchase_orders"]
+
+    # ============================================================
+    # APPROVAL REQUESTS
+    # ============================================================
+
+    @staticmethod
+    def approval_requests():
+        return MongoDB.get_database()["approval_requests"]
+
+    # ============================================================
+    # RISK ASSESSMENTS
+    # ============================================================
+
+    @staticmethod
+    def risk_assessments():
+        return MongoDB.get_database()["risk_assessments"]
+
+    # ============================================================
+    # RISK SCENARIOS
+    # ============================================================
+
+    @staticmethod
+    def risk_scenarios():
+        return MongoDB.get_database()["risk_scenarios"]
+
+    @staticmethod
+    def workflows():
+        return MongoDB.get_database()["workflows"]
+
+    @staticmethod
+    def workflow_steps():
+        return MongoDB.get_database()["workflow_steps"]

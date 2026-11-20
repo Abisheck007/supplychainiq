@@ -212,7 +212,7 @@ class Orchestrator:
                 agent_context = AgentContext(
                     user=user or {},
                     trace_id=get_current_trace_id(),
-                    arguments=plan.get("arguments", {}),
+                    arguments=plan.get("arguments") or {},
                     metadata=metadata or {},
                 )
 

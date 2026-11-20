@@ -32,7 +32,12 @@ class SupplierAgent(BaseAgent):
                 context=context,
             )
 
-        supplier_id = self._extract_supplier_id(task)
+        # CHANGE: Read supplier_id from workflow arguments first
+        supplier_id = (context.arguments or {}).get("supplier_id")
+
+        # Fallback to extracting supplier ID from task text
+        if not supplier_id:
+            supplier_id = self._extract_supplier_id(task)
 
         if not supplier_id:
             return self.failure(
@@ -43,6 +48,8 @@ class SupplierAgent(BaseAgent):
                 error="Missing supplier_id.",
                 context=context,
             )
+
+        supplier_id = str(supplier_id).strip().upper()
 
         try:
             tool_result = await self.execute_tool(
@@ -82,7 +89,6 @@ class SupplierAgent(BaseAgent):
         Extract a supplier ID from the task.
 
         Examples:
-
         SUP001
         supplier SUP001
         get supplier SUP001

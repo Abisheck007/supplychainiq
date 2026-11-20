@@ -159,6 +159,7 @@ class ToolExecutor:
         role: str = "admin",
         user: Optional[Dict[str, Any]] = None,
         idempotency_key: Optional[str] = None,
+        verified_approval: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         arguments = dict(arguments or {})
 
@@ -185,11 +186,12 @@ class ToolExecutor:
         # Never accept a caller-controlled tenant for purchase orders.
         # The trusted tenant will be injected below from authenticated
         # user context, after guardrail validation of client arguments.
-        if tool_name == "create_purchase_order" and "tenant_id" in arguments:
-            raise ToolPermissionDeniedError(
-                "Do not supply tenant_id in tool arguments. "
-                "Tenant context is derived from the authenticated user."
-            )
+        if tool_name in {"create_purchase_order", "get_supplier"}:
+            if "tenant_id" in arguments:
+                raise ToolPermissionDeniedError(
+                    "Do not supply tenant_id in tool arguments. "
+                    "Tenant context is derived from the authenticated user."
+                )
 
         # --------------------------------------------------------
         # 3. Create OpenTelemetry span
@@ -210,6 +212,7 @@ class ToolExecutor:
                     tool=tool,
                     arguments=arguments,
                     user=user,
+                    verified_approval=verified_approval,
                 )
 
                 if guardrail_result is False:
@@ -257,12 +260,15 @@ class ToolExecutor:
                 # ------------------------------------------------
                 execution_arguments = dict(arguments)
 
-                if tool_name == "create_purchase_order":
+                if tool_name in {"get_supplier", "create_purchase_order"}:
+
                     if not tenant_id:
                         raise ToolPermissionDeniedError(
                             "Authenticated tenant context is required "
-                            "to create a purchase order."
+                            "for this tool execution."
                         )
+
+                    execution_arguments["tenant_id"] = str(tenant_id)
 
                     # Never trust a tenant ID supplied by the caller.
                     execution_arguments["tenant_id"] = str(tenant_id)

@@ -1,0 +1,322 @@
+
+.workflows-page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 24px;
+  color: var(--text-primary, #1e293b);
+}
+
+.workflows-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+
+.workflows-header h1 {
+  margin: 0 0 6px;
+  font-size: 26px;
+}
+
+.workflows-header p,
+.workflow-panel-heading p {
+  margin: 0;
+  color: var(--text-secondary, #64748b);
+  font-size: 14px;
+}
+
+.workflow-main-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.workflow-panel {
+  min-width: 0;
+  padding: 22px;
+  background: var(--card-bg, #fff);
+  border: 1px solid var(--border-color, #e2e8f0);
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+.workflow-panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.workflow-panel-heading h2 {
+  margin: 0 0 6px;
+  font-size: 18px;
+}
+
+.workflow-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin-bottom: 22px;
+}
+
+.workflow-form-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.workflow-form-grid input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 11px 12px;
+  border: 1px solid var(--border-color, #cbd5e1);
+  border-radius: 8px;
+  outline: none;
+  font: inherit;
+}
+
+.workflow-form-grid input:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+}
+
+.workflow-primary-button,
+.workflow-secondary-button,
+.workflow-view-button {
+  border: 0;
+  border-radius: 8px;
+  padding: 10px 16px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.workflow-primary-button {
+  background: #2563eb;
+  color: white;
+}
+
+.workflow-primary-button:disabled,
+.workflow-secondary-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.workflow-secondary-button,
+.workflow-view-button {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.workflow-note {
+  margin-top: 16px;
+  color: var(--text-secondary, #64748b);
+  font-size: 12px;
+}
+
+.workflow-alert {
+  padding: 12px 16px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.workflow-alert-error {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.workflow-alert-success {
+  background: #f0fdf4;
+  color: #15803d;
+}
+
+.workflow-empty {
+  padding: 32px 12px;
+  text-align: center;
+  color: var(--text-secondary, #64748b);
+  font-size: 14px;
+}
+
+.workflow-result {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.workflow-result-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  font-size: 13px;
+}
+
+.workflow-result-row span {
+  color: var(--text-secondary, #64748b);
+  flex-shrink: 0;
+}
+
+.workflow-result-row strong {
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.workflow-result-message {
+  padding: 12px;
+  background: #f0fdf4;
+  color: #166534;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.workflow-badge {
+  display: inline-block;
+  width: fit-content;
+  padding: 5px 9px;
+  border-radius: 20px;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.status-completed,
+.status-approved {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.status-pending,
+.status-waiting_for_approval {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.status-running {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.status-failed,
+.status-rejected {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.workflow-table-wrapper {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.workflow-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  text-align: left;
+}
+
+.workflow-table th,
+.workflow-table td {
+  padding: 13px 12px;
+  border-bottom: 1px solid var(--border-color, #e2e8f0);
+  white-space: nowrap;
+}
+
+.workflow-table th {
+  background: #f8fafc;
+  color: #475569;
+  font-weight: 600;
+}
+
+.workflow-table td:first-child {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.workflow-history,
+.workflow-details {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.workflow-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.workflow-step {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+
+.workflow-step-number {
+  display: grid;
+  place-items: center;
+  min-width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #dbeafe;
+  color: #1d4ed8;
+  font-weight: 700;
+}
+
+.workflow-step-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.workflow-step-content h3 {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+
+.workflow-step-content p {
+  margin: 0 0 10px;
+  color: var(--text-secondary, #64748b);
+  font-size: 12px;
+}
+
+.workflow-step-content pre {
+  max-width: 100%;
+  overflow: auto;
+  padding: 12px;
+  background: #f8fafc;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.workflow-step-error {
+  color: #b91c1c !important;
+}
+
+@media (max-width: 900px) {
+  .workflow-main-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .workflows-page {
+    padding: 14px;
+  }
+
+  .workflows-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .workflow-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .workflow-panel {
+    padding: 16px;
+  }
+}

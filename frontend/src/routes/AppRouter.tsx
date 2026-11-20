@@ -6,7 +6,11 @@ import DashboardPage from "../pages/DashboardPage";
 import InventoryPage from "../pages/InventoryPage";
 import SuppliersPage from "../pages/SuppliersPage";
 import ProcurementPage from "../pages/ProcurementPage";
+import ApprovalsPage from "../pages/ApprovalsPage";
 import LoginPage from "../pages/LoginPage";
+import RiskAnalysisPage from "../pages/RiskAnalysisPage";
+import CopilotPage from "../pages/CopilotPage";
+import WorkflowsPage from "../pages/WorkflowsPage";
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const token = localStorage.getItem("access_token");
@@ -56,10 +60,11 @@ export default function AppRouter() {
         <Route path="/suppliers" element={<SuppliersPage />} />
         <Route path="/procurement" element={<ProcurementPage />} />
 
-        <Route path="/copilot" element={<ComingSoonPage />} />
-        <Route path="/workflows" element={<ComingSoonPage />} />
-        <Route path="/approvals" element={<ComingSoonPage />} />
-        <Route path="/risk" element={<ComingSoonPage />} />
+        <Route path="/copilot" element={<CopilotPage />} />
+        <Route path="/workflows" element={<WorkflowsPage />} />
+        
+        <Route path="/approvals" element={<ApprovalsPage />} />
+        <Route path="/risk" element={<RiskAnalysisPage />} />
         <Route path="/evaluations" element={<ComingSoonPage />} />
         <Route path="/costs" element={<ComingSoonPage />} />
         <Route path="/observability" element={<ComingSoonPage />} />

@@ -133,11 +133,17 @@ class IdempotencyStore:
                 ) from exc
 
             # Failed records can be retried.
+
+            # Failed records can be retried, but only one
+            # concurrent request may claim the failed record.
             if status == "failed":
 
-                await database[cls.COLLECTION_NAME].update_one(
+                retry_result = await database[cls.COLLECTION_NAME].update_one(
                     {
                         "_id": existing["_id"],
+                        "tenant_id": tenant_id,
+                        "idempotency_key": idempotency_key,
+                        "status": "failed",
                     },
                     {
                         "$set": {
@@ -149,6 +155,11 @@ class IdempotencyStore:
                         }
                     },
                 )
+
+                if retry_result.modified_count != 1:
+                    raise IdempotencyConflictError(
+                        "The previous operation is already being retried."
+                    )
 
                 return {
                     "record_id": str(existing["_id"]),
@@ -176,6 +187,7 @@ class IdempotencyStore:
             {
                 "tenant_id": tenant_id,
                 "idempotency_key": idempotency_key,
+                "status": "processing",
             },
             {
                 "$set": {
@@ -187,7 +199,63 @@ class IdempotencyStore:
             },
         )
 
-        return result.modified_count > 0
+        return result.modified_count == 1
+
+    @classmethod
+    async def fail(
+        cls,
+        *,
+        tenant_id: str,
+        idempotency_key: str,
+        error: str,
+    ) -> bool:
+
+        database = MongoDB.get_database()
+
+        result = await database[cls.COLLECTION_NAME].update_one(
+            {
+                "tenant_id": tenant_id,
+                "idempotency_key": idempotency_key,
+                "status": "processing",
+            },
+            {
+                "$set": {
+                    "status": "failed",
+                    "error": error,
+                    "updated_at": datetime.now(timezone.utc),
+                }
+            },
+        )
+
+        return result.modified_count == 1
+
+    @classmethod
+    async def fail(
+        cls,
+        *,
+        tenant_id: str,
+        idempotency_key: str,
+        error: str,
+    ) -> bool:
+
+        database = MongoDB.get_database()
+
+        result = await database[cls.COLLECTION_NAME].update_one(
+            {
+                "tenant_id": tenant_id,
+                "idempotency_key": idempotency_key,
+                "status": "processing",
+            },
+            {
+                "$set": {
+                    "status": "failed",
+                    "error": error,
+                    "updated_at": datetime.now(timezone.utc),
+                }
+            },
+        )
+
+        return result.modified_count == 1
 
     @classmethod
     async def fail(

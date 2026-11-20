@@ -1,110 +1,46 @@
-from typing import Any, Dict, List
+from __future__ import annotations
 
-from app.observability.tracing import (
-    get_current_trace_id,
-    span,
-)
+from typing import Any, Dict, List
+from app.cost.money import nonnegative_decimal
+from app.observability.tracing import get_current_trace_id, span
 
 
 class CostOptimizer:
-
     def choose_model(
-        self,
-        *,
-        candidates: List[Dict[str, Any]],
+        self, *, candidates: List[Dict[str, Any]],
         max_cost: float | None = None,
     ) -> Dict[str, Any]:
+        if not candidates:
+            raise ValueError("At least one candidate model is required")
+        ceiling = None if max_cost is None else nonnegative_decimal(max_cost, name="max_cost")
+        checked = []
+        for index, candidate in enumerate(candidates):
+            if not isinstance(candidate, dict):
+                raise ValueError(f"candidates[{index}] must be an object")
+            model = candidate.get("model_name") or candidate.get("model")
+            if not isinstance(model, str) or not model.strip():
+                raise ValueError(f"candidates[{index}] needs model_name or model")
+            if "estimated_cost" not in candidate:
+                raise ValueError(f"candidates[{index}].estimated_cost is required")
+            amount = nonnegative_decimal(candidate["estimated_cost"], name=f"candidates[{index}].estimated_cost")
+            checked.append((amount, candidate))
 
-        trace_id = get_current_trace_id()
-
-        with span(
-            "supplychain.cost.optimize",
-            {
-                "cost.type": "model_optimization",
-                "cost.candidate_count": len(candidates),
-                "cost.max_cost": max_cost,
-                "supplychain.trace_id": trace_id,
-            },
-        ) as optimization_span:
-
-            if not candidates:
-
-                optimization_span.set_attribute(
-                    "cost.optimization.status",
-                    "failed",
-                )
-
-                raise ValueError("No model candidates provided")
-
-            valid_candidates = candidates
-
-            if max_cost is not None:
-
-                valid_candidates = [
-                    candidate
-                    for candidate in candidates
-                    if float(
-                        candidate.get(
-                            "estimated_cost",
-                            0.0,
-                        )
-                    )
-                    <= max_cost
-                ]
-
-            if not valid_candidates:
-
-                optimization_span.set_attribute(
-                    "cost.optimization.status",
-                    "no_valid_candidate",
-                )
-
-                return {
-                    "selected": False,
-                    "reason": ("No model satisfies " "the cost constraint"),
-                }
-
-            selected = min(
-                valid_candidates,
-                key=lambda item: float(
-                    item.get(
-                        "estimated_cost",
-                        0.0,
-                    )
-                ),
-            )
-
-            selected_model = selected.get(
-                "model_name",
-                selected.get("model"),
-            )
-
-            selected_cost = float(
-                selected.get(
-                    "estimated_cost",
-                    0.0,
-                )
-            )
-
-            optimization_span.set_attribute(
-                "cost.optimization.status",
-                "success",
-            )
-
-            optimization_span.set_attribute(
-                "cost.selected_model",
-                str(selected_model),
-            )
-
-            optimization_span.set_attribute(
-                "cost.selected_estimated_cost",
-                str(selected_cost),
-            )
-
-            return {
-                "selected": True,
-                "model": selected,
-            }
+        with span("supplychain.cost.optimize", {
+            "cost.type": "model_optimization",
+            "cost.candidate_count": len(checked),
+            "cost.max_cost": max_cost,
+            "supplychain.trace_id": get_current_trace_id(),
+        }) as current_span:
+            eligible = [(price, candidate) for price, candidate in checked
+                        if ceiling is None or price <= ceiling]
+            if not eligible:
+                current_span.set_attribute("cost.optimization.status", "no_valid_candidate")
+                return {"selected": False, "reason": "No model satisfies the cost constraint"}
+            price, candidate = min(eligible, key=lambda pair: pair[0])
+            current_span.set_attribute("cost.optimization.status", "success")
+            current_span.set_attribute("cost.selected_model", candidate.get("model_name") or candidate.get("model"))
+            current_span.set_attribute("cost.selected_estimated_cost", str(price))
+            return {"selected": True, "model": candidate}
 
 
 cost_optimizer = CostOptimizer()
