@@ -61,7 +61,6 @@ async def readiness_check(
                 "dependencies": {
                     "mongodb": "unhealthy",
                 },
-                "error": str(exc),
             },
         ) from exc
 

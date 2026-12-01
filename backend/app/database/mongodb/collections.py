@@ -27,6 +27,11 @@ class Collections:
         return MongoDB.get_database()["user_feedback"]
 
     @staticmethod
+    def evaluation_feedback():
+        # The existing FeedbackProcessor uses this physical collection.
+        return MongoDB.get_database()["evaluation_feedback"]
+
+    @staticmethod
     def evaluation_datasets():
         return MongoDB.get_database()["evaluation_datasets"]
 

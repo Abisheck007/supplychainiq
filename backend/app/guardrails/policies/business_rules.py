@@ -1,3 +1,5 @@
+from decimal import Decimal
+import math
 from typing import Any
 
 from app.guardrails.policies.risk_thresholds import (
@@ -43,14 +45,30 @@ class BusinessRules:
 
         if tool_name == "create_purchase_order":
 
-            amount = float(arguments.get("amount", 0))
-
-            if amount <= 0:
+            order_total = arguments.get("amount")
+            quantity = arguments.get("quantity")
+            try:
+                valid = (
+                    type(order_total) in (int, float)
+                    and math.isfinite(order_total)
+                    and order_total > 0
+                    and type(quantity) is int
+                    and quantity > 0
+                )
+            except OverflowError:
+                valid = False
+            if not valid:
                 return BusinessRuleResult(
                     allowed=False,
                     action="block",
                     reason="Purchase order amount must be greater than zero.",
                 )
+
+            # Tool/API amount is the entire order total. Workflow unit prices
+            # are converted before calling this policy; never multiply twice.
+            amount = Decimal(str(order_total))
+            # Use a string for lossless, JSON/Mongo-compatible policy metadata.
+            total_metadata = {"amount": order_total, "total_amount": str(amount)}
 
             if amount <= PROCUREMENT_AUTO_APPROVAL_LIMIT:
 
@@ -59,7 +77,7 @@ class BusinessRules:
                     action="allow",
                     reason="Purchase order is within automatic approval limit.",
                     metadata={
-                        "amount": amount,
+                        **total_metadata,
                         "approval_required": False,
                     },
                 )
@@ -71,7 +89,7 @@ class BusinessRules:
                     action="escalate",
                     reason="Manager approval required.",
                     metadata={
-                        "amount": amount,
+                        **total_metadata,
                         "approval_required": True,
                         "approval_level": "manager",
                     },
@@ -84,7 +102,7 @@ class BusinessRules:
                     action="escalate",
                     reason="Executive approval required.",
                     metadata={
-                        "amount": amount,
+                        **total_metadata,
                         "approval_required": True,
                         "approval_level": "executive",
                     },
@@ -98,7 +116,7 @@ class BusinessRules:
                     "automatic enterprise approval threshold."
                 ),
                 metadata={
-                    "amount": amount,
+                    **total_metadata,
                     "approval_required": True,
                 },
             )

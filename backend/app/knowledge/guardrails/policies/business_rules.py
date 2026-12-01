@@ -1,3 +1,4 @@
+from decimal import Decimal
 import math
 from typing import Any
 
@@ -11,7 +12,6 @@ from app.guardrails.policies.risk_thresholds import (
 
 
 class BusinessRuleResult:
-
     def __init__(
         self,
         allowed: bool,
@@ -39,25 +39,36 @@ class BusinessRules:
         arguments: dict[str, Any],
     ) -> BusinessRuleResult:
 
-        arguments = arguments or {}
-
         # --------------------------------------------------
         # Purchase Order
         # --------------------------------------------------
 
         if tool_name == "create_purchase_order":
 
+            unit_amount = arguments.get("amount")
+            quantity = arguments.get("quantity")
             try:
-                amount = float(arguments.get("amount", 0))
-            except (TypeError, ValueError):
-                amount = 0
-
-            if not math.isfinite(amount) or amount <= 0:
+                valid = (
+                    type(unit_amount) in (int, float)
+                    and math.isfinite(unit_amount)
+                    and unit_amount > 0
+                    and type(quantity) is int
+                    and quantity > 0
+                )
+            except OverflowError:
+                valid = False
+            if not valid:
                 return BusinessRuleResult(
                     allowed=False,
                     action="block",
                     reason="Purchase order amount must be greater than zero.",
                 )
+
+            # The procurement agent calculates total_amount = quantity * amount.
+            # Compare the unrounded total so rounding cannot lower the policy tier.
+            amount = Decimal(str(unit_amount)) * quantity
+            # Use a string for lossless, JSON/Mongo-compatible policy metadata.
+            total_metadata = {"amount": unit_amount, "total_amount": str(amount)}
 
             if amount <= PROCUREMENT_AUTO_APPROVAL_LIMIT:
 
@@ -66,7 +77,7 @@ class BusinessRules:
                     action="allow",
                     reason="Purchase order is within automatic approval limit.",
                     metadata={
-                        "amount": amount,
+                        **total_metadata,
                         "approval_required": False,
                     },
                 )
@@ -78,10 +89,9 @@ class BusinessRules:
                     action="escalate",
                     reason="Manager approval required.",
                     metadata={
-                        "amount": amount,
+                        **total_metadata,
                         "approval_required": True,
                         "approval_level": "manager",
-                        "required_role": "procurement_manager",
                     },
                 )
 
@@ -92,10 +102,9 @@ class BusinessRules:
                     action="escalate",
                     reason="Executive approval required.",
                     metadata={
-                        "amount": amount,
+                        **total_metadata,
                         "approval_required": True,
                         "approval_level": "executive",
-                        "required_role": "executive",
                     },
                 )
 
@@ -107,7 +116,7 @@ class BusinessRules:
                     "automatic enterprise approval threshold."
                 ),
                 metadata={
-                    "amount": amount,
+                    **total_metadata,
                     "approval_required": True,
                 },
             )
@@ -118,10 +127,7 @@ class BusinessRules:
 
         if tool_name == "adjust_inventory":
 
-            try:
-                quantity = abs(int(arguments.get("quantity", 0)))
-            except (TypeError, ValueError):
-                quantity = 0
+            quantity = abs(int(arguments.get("quantity", 0)))
 
             if quantity > MAX_AUTO_STOCK_ADJUSTMENT:
 
@@ -132,7 +138,6 @@ class BusinessRules:
                     metadata={
                         "quantity": quantity,
                         "approval_required": True,
-                        "required_role": "inventory_manager",
                     },
                 )
 
@@ -156,7 +161,6 @@ class BusinessRules:
                 ),
                 metadata={
                     "approval_required": True,
-                    "required_role": "admin",
                 },
             )
 

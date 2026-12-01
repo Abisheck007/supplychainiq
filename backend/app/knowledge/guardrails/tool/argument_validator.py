@@ -1,3 +1,4 @@
+import math
 from typing import Any
 
 
@@ -72,53 +73,43 @@ class ToolArgumentValidator:
                 "reason": ("Missing required arguments: " + ", ".join(missing)),
             }
 
-        # --------------------------------------------------
-        # Quantity validation
-        # --------------------------------------------------
+        for field in (
+            "product_id",
+            "supplier_id",
+            "shipment_id",
+            "purchase_order_id",
+            "reason",
+        ):
+            if field in arguments:
+                value = arguments[field]
+                if not isinstance(value, str) or not value.strip():
+                    return {
+                        "valid": False,
+                        "reason": f"{field} must be a nonempty string.",
+                    }
 
         if "quantity" in arguments:
-
-            try:
-                quantity = float(arguments["quantity"])
-
-                if quantity <= 0:
-
-                    return {
-                        "valid": False,
-                        "reason": "Quantity must be greater than zero.",
-                    }
-
-            except (TypeError, ValueError):
-
+            quantity = arguments["quantity"]
+            if type(quantity) is not int or quantity <= 0:
                 return {
                     "valid": False,
-                    "reason": "Quantity must be numeric.",
+                    "reason": "Quantity must be a positive integer.",
                 }
-
-        # --------------------------------------------------
-        # Amount validation
-        # --------------------------------------------------
 
         if "amount" in arguments:
-
+            amount = arguments["amount"]
             try:
-                amount = float(arguments["amount"])
-
-                if amount <= 0:
-
-                    return {
-                        "valid": False,
-                        "reason": "Amount must be greater than zero.",
-                    }
-
-            except (TypeError, ValueError):
-
+                valid = (
+                    type(amount) in (int, float)
+                    and math.isfinite(amount)
+                    and amount > 0
+                )
+            except OverflowError:
+                valid = False
+            if not valid:
                 return {
                     "valid": False,
-                    "reason": "Amount must be numeric.",
+                    "reason": "Amount must be a finite positive number.",
                 }
 
-        return {
-            "valid": True,
-            "reason": None,
-        }
+        return {"valid": True, "reason": None}

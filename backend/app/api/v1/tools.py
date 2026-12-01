@@ -146,7 +146,7 @@ async def execute_tool(
     except CircuitOpenError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=str(exc),
+            detail="Tool execution temporarily unavailable.",
         ) from exc
 
     # ======================================================
@@ -156,7 +156,7 @@ async def execute_tool(
     except RetryExhaustedError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=str(exc),
+            detail="Tool execution temporarily unavailable.",
         ) from exc
 
     # ======================================================
@@ -166,7 +166,7 @@ async def execute_tool(
     except OperationTimeoutError as exc:
         raise HTTPException(
             status_code=status.HTTP_504_GATEWAY_TIMEOUT,
-            detail=str(exc),
+            detail="Tool execution timed out.",
         ) from exc
 
     # ======================================================
@@ -176,7 +176,7 @@ async def execute_tool(
     except ToolExecutionError as exc:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(exc),
+            detail="Tool execution failed.",
         ) from exc
 
     # ======================================================

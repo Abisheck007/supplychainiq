@@ -250,7 +250,7 @@ export default function WorkflowsPage() {
               </label>
 
               <label>
-                Unit Amount
+                Unit price (INR)
                 <input
                   type="number"
                   min="0.01"
@@ -259,7 +259,7 @@ export default function WorkflowsPage() {
                   onChange={(event) =>
                     updateField("amount", event.target.value)
                   }
-                  placeholder="Enter amount"
+                  placeholder="Enter unit price"
                   required
                 />
               </label>
@@ -277,8 +277,8 @@ export default function WorkflowsPage() {
           </form>
 
           <div className="workflow-note">
-            Human approval is required before the purchase order
-            can be created.
+            The order total is quantity × unit price. Human approval is required
+            before the purchase order can be created.
           </div>
         </section>
 
@@ -323,10 +323,14 @@ export default function WorkflowsPage() {
               </div>
 
               <div className="workflow-result-row">
-                <span>Total Amount</span>
+                <span>Unit price (INR)</span>
+                <strong>{executionResult.proposal.unit_price ?? "—"}</strong>
+              </div>
+              <div className="workflow-result-row">
+                <span>Total amount (INR)</span>
                 <strong>
                   {executionResult.proposal.total_amount ??
-                    executionResult.proposal.amount}
+                    "—"}
                 </strong>
               </div>
 
@@ -477,3 +481,4 @@ export default function WorkflowsPage() {
     </div>
   );
 }
+ 

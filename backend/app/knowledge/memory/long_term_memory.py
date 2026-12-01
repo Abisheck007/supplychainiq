@@ -3,6 +3,7 @@ from typing import Any, Dict, List
 from bson import ObjectId
 
 from app.database.mongodb.connection import MongoDB
+from app.knowledge.ownership import require_identifier
 
 
 class LongTermMemory:
@@ -16,15 +17,20 @@ class LongTermMemory:
         self,
         user_id: str,
         memory: Dict[str, Any],
+        *,
+        tenant_id: str,
     ) -> str:
         """
         Store a long-term memory for a user.
         """
 
+        tenant_id = require_identifier(tenant_id, "tenant_id")
+        user_id = require_identifier(user_id, "user_id")
         db = MongoDB.get_database()
 
         document = {
             "user_id": user_id,
+            "tenant_id": tenant_id,
             "memory": memory,
         }
 
@@ -35,16 +41,21 @@ class LongTermMemory:
     async def get(
         self,
         user_id: str,
+        *,
+        tenant_id: str,
     ) -> List[Dict[str, Any]]:
         """
         Retrieve all long-term memories for a user.
         """
 
+        tenant_id = require_identifier(tenant_id, "tenant_id")
+        user_id = require_identifier(user_id, "user_id")
         db = MongoDB.get_database()
 
         cursor = db[self.COLLECTION_NAME].find(
             {
                 "user_id": user_id,
+                "tenant_id": tenant_id,
             },
             {
                 "_id": 1,

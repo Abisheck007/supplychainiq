@@ -31,6 +31,7 @@ class Permission(str, Enum):
 
     MANAGE_USERS = "manage_users"
     MANAGE_ROLES = "manage_roles"
+    MANAGE_SETTINGS = "manage_settings"
 
 
 ROLE_PERMISSIONS: dict[UserRole, set[Permission]] = {

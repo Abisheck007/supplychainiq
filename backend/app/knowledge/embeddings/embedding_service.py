@@ -2,6 +2,8 @@ from typing import List
 
 from sentence_transformers import SentenceTransformer
 
+from app.observability.embedding import observe_embedding
+
 
 class EmbeddingService:
     """
@@ -20,12 +22,12 @@ class EmbeddingService:
         if not text:
             raise ValueError("Text cannot be empty.")
 
-        embedding = self.model.encode(
-            text,
-            normalize_embeddings=True,
-        )
-
-        return embedding.tolist()
+        with observe_embedding(self.model_name, "query", 1):
+            embedding = self.model.encode(
+                text,
+                normalize_embeddings=True,
+            )
+            return embedding.tolist()
 
     def embed_documents(
         self,
@@ -35,12 +37,12 @@ class EmbeddingService:
         if not documents:
             return []
 
-        embeddings = self.model.encode(
-            documents,
-            normalize_embeddings=True,
-        )
-
-        return embeddings.tolist()
+        with observe_embedding(self.model_name, "documents", len(documents)):
+            embeddings = self.model.encode(
+                documents,
+                normalize_embeddings=True,
+            )
+            return embeddings.tolist()
 
 
 embedding_service = EmbeddingService()

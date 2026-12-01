@@ -1,3 +1,4 @@
+
 fastapi
 uvicorn[standard]
 pydantic
@@ -6,13 +7,21 @@ pymongo
 python-dotenv
 python-jose[cryptography]
 pwdlib[argon2]
+pytest
+pytest-asyncio
 email-validator
 sentence-transformers
 chromadb
+
+# HTTP client
+httpx
+
+# OpenTelemetry core
 opentelemetry-api
 opentelemetry-sdk
 opentelemetry-exporter-otlp-proto-grpc
 
+# OpenTelemetry instrumentation
 opentelemetry-instrumentation-fastapi
 opentelemetry-instrumentation-httpx
 opentelemetry-instrumentation-pymongo

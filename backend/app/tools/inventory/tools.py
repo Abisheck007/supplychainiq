@@ -9,18 +9,18 @@ inventory_service = InventoryService()
 
 async def get_inventory(
     product_id: str,
+    tenant_id: str,
 ) -> Dict[str, Any]:
     """
     Retrieve current inventory information
     for a product from the inventory database.
     """
 
-    inventory = await inventory_service.get_inventory(product_id)
-
-    print(
-        "DEBUG get_inventory:",
-        type(inventory),
-        repr(inventory),
+    if not isinstance(tenant_id, str) or not tenant_id.strip():
+        raise ValueError("Authenticated tenant context is required.")
+    inventory = await inventory_service.get_inventory(
+        product_id=product_id,
+        tenant_id=tenant_id,
     )
 
     if inventory is None:

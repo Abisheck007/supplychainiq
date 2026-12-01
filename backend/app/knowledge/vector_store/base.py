@@ -3,7 +3,6 @@ from typing import Dict, List
 
 
 class VectorStore(ABC):
-
     @abstractmethod
     def add(
         self,
@@ -11,13 +10,11 @@ class VectorStore(ABC):
         embeddings: List[List[float]],
         metadatas: List[Dict],
         ids: List[str],
+        *,
+        tenant_id: str
     ):
         pass
 
     @abstractmethod
-    def search(
-        self,
-        embedding: List[float],
-        top_k: int = 5,
-    ):
+    def search(self, embedding: List[float], top_k: int = 5, *, tenant_id: str):
         pass

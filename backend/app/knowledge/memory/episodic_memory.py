@@ -1,6 +1,7 @@
 from typing import Any, Dict, List, Optional
 
 from app.database.mongodb.connection import MongoDB
+from app.knowledge.ownership import require_identifier
 
 
 class EpisodicMemory:
@@ -16,15 +17,20 @@ class EpisodicMemory:
         trace_id: str,
         task: str,
         result: Dict[str, Any],
+        *,
+        tenant_id: str,
     ) -> str:
         """
         Store an agent execution episode.
         """
 
+        tenant_id = require_identifier(tenant_id, "tenant_id")
+        user_id = require_identifier(user_id, "user_id")
         db = MongoDB.get_database()
 
         document = {
             "user_id": user_id,
+            "tenant_id": tenant_id,
             "trace_id": trace_id,
             "task": task,
             "result": result,
@@ -38,11 +44,15 @@ class EpisodicMemory:
         self,
         user_id: str,
         limit: int = 10,
+        *,
+        tenant_id: str,
     ) -> List[Dict[str, Any]]:
         """
         Retrieve recent execution episodes.
         """
 
+        tenant_id = require_identifier(tenant_id, "tenant_id")
+        user_id = require_identifier(user_id, "user_id")
         db = MongoDB.get_database()
 
         cursor = (
@@ -50,6 +60,7 @@ class EpisodicMemory:
             .find(
                 {
                     "user_id": user_id,
+                    "tenant_id": tenant_id,
                 },
                 {
                     "_id": 1,

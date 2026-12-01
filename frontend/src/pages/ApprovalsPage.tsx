@@ -8,7 +8,7 @@ import {
   type ApprovalRequest,
 } from "../services/api";
 
-import { resumeWorkflow } from "../services/workflows";
+import { getWorkflow, resumeWorkflow, type WorkflowRecord } from "../services/workflows";
 
 import "./approvals.css";
 
@@ -29,6 +29,14 @@ function getWorkflowId(approval: ApprovalRequest): string | null {
     ? workflowId
     : null;
 }
+function isLegacyPurchaseProposal(approval: ApprovalRequest): boolean {
+  if (approval.action !== "create_purchase_order" || !getWorkflowId(approval)) return false;
+  const nested = approval.payload.purchase_order;
+  const proposal = nested && typeof nested === "object"
+    ? nested as Record<string, unknown> : approval.payload;
+  return proposal.pricing_version !== 2;
+}
+
 export default function ApprovalsPage() {
   const [approvals, setApprovals] = useState<ApprovalRequest[]>([]);
   const [activeFilter, setActiveFilter] = useState<StatusFilter>("all");
@@ -41,6 +49,25 @@ export default function ApprovalsPage() {
 
   const [comments, setComments] = useState<Record<string, string>>({});
   const [processingId, setProcessingId] = useState<string | null>(null);
+  const [workflowStates, setWorkflowStates] = useState<Record<string, WorkflowRecord | null>>({});
+
+  useEffect(() => {
+    let cancelled = false;
+    setWorkflowStates({});
+    const ids = [...new Set(approvals.filter(a => a.status === "approved")
+      .map(getWorkflowId).filter((id): id is string => id !== null))];
+    void Promise.all(ids.map(async (id) => {
+      try {
+        const response = await getWorkflow(id);
+        return [id, response.workflow] as const;
+      } catch {
+        return [id, null] as const;
+      }
+    })).then(entries => {
+      if (!cancelled) setWorkflowStates(Object.fromEntries(entries));
+    });
+    return () => { cancelled = true; };
+  }, [approvals]);
 
   const [page, setPage] = useState(0);
   const [hasNextPage, setHasNextPage] = useState(false);
@@ -195,6 +222,10 @@ export default function ApprovalsPage() {
     approval: ApprovalRequest,
     decision: "approve" | "reject"
   ) => {
+    if (decision === "approve" && isLegacyPurchaseProposal(approval)) {
+      setError("This historical purchase proposal requires monetary reconciliation before approval.");
+      return;
+    }
     const comment = comments[approval._id]?.trim() ?? "";
 
     if (decision === "reject" && !comment) {
@@ -212,6 +243,7 @@ export default function ApprovalsPage() {
     setError("");
     setSuccess("");
 
+    let resumeFailure = "";
     try {
       if (decision === "approve") {
         await approveRequest(approval._id, comment);
@@ -230,13 +262,11 @@ export default function ApprovalsPage() {
                 : `Approval successful! Workflow status: ${result.status}. No purchase order was returned yet.`
             );
           } catch (resumeError) {
-            setError(
-              `Approval was successful, but the workflow could not resume: ${
+            resumeFailure = `Approval was successful, but the workflow could not resume: ${
                 resumeError instanceof Error
                   ? resumeError.message
                   : "Unknown error"
-              }. Check workflow history before retrying from this approval request.`
-            );
+              }. Check workflow history before retrying from this approval request.`;
           }
         } else {
           setSuccess("Approval request approved successfully.");
@@ -252,6 +282,7 @@ export default function ApprovalsPage() {
       }));
 
       await loadApprovals(page);
+      if (resumeFailure) setError(resumeFailure);
     } catch (err) {
       setError(
         err instanceof Error
@@ -268,7 +299,9 @@ export default function ApprovalsPage() {
 
     const workflowId = getWorkflowId(approval);
 
-    if (!workflowId) return;
+    if (!workflowId || isLegacyPurchaseProposal(approval)) return;
+    const current = workflowStates[workflowId];
+    if (!current || !["approved", "waiting_for_approval"].includes(current.status)) return;
 
     const confirmed = window.confirm(
       "Resume this approved workflow? Only retry if it did not finish after approval."
@@ -335,8 +368,13 @@ export default function ApprovalsPage() {
             ? JSON.stringify(value)
             : String(value);
 
-        return `${key.replaceAll("_", " ")}: ${formattedValue}`;
+        if (payload.pricing_version === 2 && key === "amount") return null;
+        const label = payload.pricing_version === 2 && key === "unit_price" ? "unit price (INR)"
+          : payload.pricing_version === 2 && key === "total_amount" ? "total amount (INR)"
+          : key.replaceAll("_", " ");
+        return `${label}: ${formattedValue}`;
       })
+      .filter((entry) => entry !== null)
       .join(" · ");
   };
 
@@ -562,6 +600,9 @@ export default function ApprovalsPage() {
                             </details>
                           )}
 
+                          {isLegacyPurchaseProposal(approval) && isPending && (
+                            <p>Historical pricing: review and reconcile before approval.</p>
+                          )}
                           {/* Actions only for pending requests */}
 
                           {isPending && (
@@ -592,7 +633,7 @@ export default function ApprovalsPage() {
                                       "approve"
                                     )
                                   }
-                                  disabled={isProcessing}
+                                  disabled={isProcessing || isLegacyPurchaseProposal(approval)}
                                 >
                                   {isProcessing
                                     ? "Processing..."
@@ -618,25 +659,28 @@ export default function ApprovalsPage() {
                             </div>
                           )}
 
-                          {/* Recovery action for a previously approved workflow. */}
-                          {approval.status === "approved" &&
-                            getWorkflowId(approval) && (
+                          {/* Resolve linked workflow state from the server, not the approval status. */}
+                          {approval.status === "approved" && getWorkflowId(approval) && (() => {
+                            const linked = workflowStates[getWorkflowId(approval)!];
+                            if (linked?.status === "completed") {
+                              return <p>Workflow completed · Purchase order: {linked.purchase_order_id || linked.purchase_order?.purchase_order_id || "—"}</p>;
+                            }
+                            if (isLegacyPurchaseProposal(approval)) {
+                              return <p>Historical pricing: reconcile this proposal before resumption.</p>;
+                            }
+                            if (!linked) return <p>{linked === null ? "Workflow status unavailable. Refresh to verify before resuming." : "Checking workflow status…"}</p>;
+                            if (!["approved", "waiting_for_approval"].includes(linked.status)) return <p>Workflow status: {linked.status}</p>;
+                            return (
                               <div className="approval-row-actions">
-                                <button
-                                  type="button"
-                                  className="approval-approve-button"
-                                  onClick={() =>
-                                    void handleResumeWorkflow(approval)
-                                  }
+                                <button type="button" className="approval-approve-button"
+                                  onClick={() => void handleResumeWorkflow(approval)}
                                   disabled={isProcessing}
-                                  title="Use this if the workflow did not finish after approval."
-                                >
-                                  {isProcessing
-                                    ? "Resuming..."
-                                    : "Resume workflow"}
+                                  title="Use this if the workflow did not finish after approval.">
+                                  {isProcessing ? "Resuming..." : "Resume workflow"}
                                 </button>
                               </div>
-                            )}
+                            );
+                          })()}
                         </td>
 
                         <td>

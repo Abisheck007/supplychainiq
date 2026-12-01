@@ -20,7 +20,7 @@ class OrchestrationContext:
 
         self.user = user or {}
 
-        self.metadata = metadata or {}
+        self.metadata = dict(metadata or {})
 
         self.plan: Dict[str, Any] = {}
 

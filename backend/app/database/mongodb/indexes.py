@@ -1,4 +1,47 @@
 from app.database.mongodb.collections import Collections
+from app.reliability.unique_index import require_tenant_idempotency_index
+
+PURCHASE_ORDER_INDEX_NAME = "uq_purchase_orders_tenant_idempotency"
+
+
+def _valid_purchase_order_key(field: str) -> dict:
+    value = "$" + field
+    return {
+        "$cond": [
+            {"$eq": [{"$type": value}, "string"]},
+            {"$ne": [{"$trim": {"input": value}}, ""]},
+            False,
+        ]
+    }
+
+
+async def ensure_purchase_order_index() -> None:
+    """Require a full unique index without automatically rewriting legacy data."""
+    collection = Collections.purchase_orders()
+    try:
+        await require_tenant_idempotency_index(collection)
+    except RuntimeError:
+        # Only scan when a suitable full index is absent.
+        valid = {
+            "$and": [
+                _valid_purchase_order_key("tenant_id"),
+                _valid_purchase_order_key("idempotency_key"),
+            ]
+        }
+        invalid = await collection.count_documents({"$expr": {"$not": [valid]}})
+        if invalid:
+            raise RuntimeError(
+                "Purchase orders contain invalid tenant/idempotency keys. "
+                "Run the reviewed offline migration before startup."
+            )
+        # Use the same new name as scripts.repair_purchase_order_index.
+        # Do not drop or change the old partial index during startup.
+        await collection.create_index(
+            [("tenant_id", 1), ("idempotency_key", 1)],
+            unique=True,
+            name=PURCHASE_ORDER_INDEX_NAME,
+        )
+        await require_tenant_idempotency_index(collection)
 
 
 async def create_indexes() -> None:
@@ -50,6 +93,20 @@ async def create_indexes() -> None:
     await Collections.evaluations().create_index([("trace_id", 1)])
 
     await Collections.evaluations().create_index([("created_at", -1)])
+
+    # Phase D: tenant-scoped date filters and stable history ordering.
+    await Collections.evaluations().create_index(
+        [("tenant_id", 1), ("created_at", -1), ("_id", -1)],
+        name="tenant_evaluation_history",
+    )
+    await Collections.evaluations().create_index(
+        [("tenant_id", 1), ("evaluation_type", 1), ("created_at", -1), ("_id", -1)],
+        name="tenant_evaluation_type_history",
+    )
+    await Collections.evaluation_feedback().create_index(
+        [("tenant_id", 1), ("evaluation_id", 1)],
+        name="tenant_evaluation_feedback",
+    )
 
     # -------------------------
     # COST RECORDS
@@ -130,15 +187,7 @@ async def create_indexes() -> None:
     # PURCHASE ORDERS
     # -------------------------
 
-    await Collections.purchase_orders().create_index(
-        [
-            ("tenant_id", 1),
-            ("idempotency_key", 1),
-        ],
-        unique=True,
-        partialFilterExpression={"idempotency_key": {"$type": "string"}},
-        name="uq_purchase_order_tenant_idempotency_key",
-    )
+    await ensure_purchase_order_index()
 
     print("[MongoDB] Indexes created successfully")
 

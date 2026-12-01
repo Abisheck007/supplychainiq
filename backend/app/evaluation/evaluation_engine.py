@@ -1,4 +1,14 @@
 from typing import Any, Dict
+import logging
+from app.observability.execution import execution_span
+from app.observability.metrics import (
+    record_evaluation,
+    record_evaluation_outcome,
+    start_timer,
+    elapsed_ms,
+)
+
+logger = logging.getLogger(__name__)
 
 from app.evaluation.evaluators.answer_evaluator import (
     answer_evaluator,
@@ -25,6 +35,60 @@ class EvaluationError(Exception):
     pass
 
 
+def _validate_data(kind: str, data: Dict[str, Any]) -> None:
+    """Reject vacuous evidence without modifying the existing scoring formulas."""
+
+    def require(condition, message):
+        if not condition:
+            raise EvaluationError(message)
+
+    def text(value):
+        return isinstance(value, str) and bool(value.strip())
+
+    def strings(value):
+        return isinstance(value, list) and all(text(item) for item in value)
+
+    require(isinstance(data, dict), "Evaluation data must be an object")
+    if kind == "answer":
+        require(
+            data.get("expected_answer") is not None
+            and bool(str(data["expected_answer"]).strip())
+            and "actual_answer" in data,
+            "Expected and actual answers are required",
+        )
+    elif kind == "rag":
+        require(
+            text(data.get("query"))
+            and isinstance(data.get("answer"), str)
+            and strings(data.get("contexts")),
+            "RAG evaluation requires query, answer and a contexts list",
+        )
+    elif kind == "agent":
+        require(
+            text(data.get("expected_agent"))
+            and isinstance(data.get("actual_agent"), str)
+            and type(data.get("success")) is bool
+            and strings(data.get("expected_tools", []))
+            and strings(data.get("actual_tools")),
+            "Agent evaluation requires agent identities, actual tools and boolean success",
+        )
+    elif kind == "workflow":
+        require(
+            strings(data.get("expected_steps"))
+            and bool(data["expected_steps"])
+            and strings(data.get("completed_steps"))
+            and strings(data.get("failed_steps", [])),
+            "Workflow evaluation requires expected and completed steps",
+        )
+    elif kind == "business":
+        require(
+            isinstance(data.get("result"), dict)
+            and isinstance(data.get("expected_conditions"), dict)
+            and bool(data["expected_conditions"]),
+            "Business evaluation requires expected conditions and result",
+        )
+
+
 class EvaluationEngine:
 
     async def evaluate(
@@ -34,6 +98,42 @@ class EvaluationEngine:
         data: Dict[str, Any],
     ) -> Dict[str, Any]:
 
+        if not isinstance(evaluation_type, str) or evaluation_type not in {
+            "answer",
+            "rag",
+            "agent",
+            "workflow",
+            "business",
+        }:
+            raise EvaluationError("Unsupported evaluation type")
+        _validate_data(evaluation_type, data)
+        start = start_timer()
+        outcome = "error"
+        with execution_span(
+            "supplychain.evaluation.execution", {"evaluation.type": evaluation_type}
+        ) as current:
+            try:
+                record_evaluation(evaluation_type=evaluation_type)
+            except Exception:
+                logger.warning("Evaluation counter recording failed")
+            try:
+                result = await self._evaluate(
+                    evaluation_type=evaluation_type, data=data
+                )
+                outcome = "passed" if result["passed"] else "failed"
+                return result
+            finally:
+                current.set_attribute("evaluation.outcome", outcome)
+                try:
+                    record_evaluation_outcome(
+                        evaluation_type, outcome, elapsed_ms(start)
+                    )
+                except Exception:
+                    logger.warning("Evaluation outcome recording failed")
+
+    async def _evaluate(
+        self, *, evaluation_type: str, data: Dict[str, Any]
+    ) -> Dict[str, Any]:
         try:
 
             if evaluation_type == "answer":
@@ -135,7 +235,7 @@ class EvaluationEngine:
 
         except Exception as exc:
 
-            raise EvaluationError(f"Evaluation failed: {str(exc)}") from exc
+            raise EvaluationError("Evaluation failed") from exc
 
 
 evaluation_engine = EvaluationEngine()

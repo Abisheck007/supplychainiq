@@ -11,6 +11,10 @@ import LoginPage from "../pages/LoginPage";
 import RiskAnalysisPage from "../pages/RiskAnalysisPage";
 import CopilotPage from "../pages/CopilotPage";
 import WorkflowsPage from "../pages/WorkflowsPage";
+import CostAnalysisPage from "../pages/CostAnalysisPage";
+import EvaluationsPage from "../pages/EvaluationsPage";
+import ObservabilityPage from "../pages/ObservabilityPage";
+import SettingsPage from "../pages/SettingsPage";
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const token = localStorage.getItem("access_token");
@@ -20,17 +24,6 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
   }
 
   return <>{children}</>;
-}
-
-function ComingSoonPage() {
-  return (
-    <div className="empty-state">
-      <h3>Module not implemented yet</h3>
-      <p>
-        This workspace will be added in the agentic integration phase.
-      </p>
-    </div>
-  );
 }
 
 export default function AppRouter() {
@@ -65,10 +58,10 @@ export default function AppRouter() {
         
         <Route path="/approvals" element={<ApprovalsPage />} />
         <Route path="/risk" element={<RiskAnalysisPage />} />
-        <Route path="/evaluations" element={<ComingSoonPage />} />
-        <Route path="/costs" element={<ComingSoonPage />} />
-        <Route path="/observability" element={<ComingSoonPage />} />
-        <Route path="/settings" element={<ComingSoonPage />} />
+        <Route path="/evaluations" element={<EvaluationsPage />} />
+        <Route path="/costs" element={<CostAnalysisPage />} />
+        <Route path="/observability" element={<ObservabilityPage />} />
+        <Route path="/settings" element={<SettingsPage />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />

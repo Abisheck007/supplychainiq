@@ -5,6 +5,7 @@ export interface PurchaseReplenishmentPayload {
   product_id: string;
   supplier_id: string;
   quantity: number;
+  /** Unit price in INR (workflow input only). */
   amount: number;
 }
 
@@ -22,7 +23,9 @@ export interface WorkflowProposal {
   product_id: string;
   quantity: number;
   amount: number;
+  unit_price?: number;
   total_amount?: number;
+  pricing_version?: number;
   status?: string;
 }
 

@@ -2,9 +2,12 @@ from datetime import datetime, timezone
 from uuid import uuid4
 from typing import Any
 
+from app.schemas.procurement_pricing import approved_order_arguments, calculate_total
 from app.agents.base.agent_context import AgentContext
 from app.agents.base.agent_registry import agent_registry
 from app.observability.tracing import get_current_trace_id
+from app.observability.execution import run_instrumented_agent, workflow_phase
+from opentelemetry import trace
 
 from app.governance.approval_service import approval_service
 from app.workflows.workflow_service import workflow_service
@@ -19,6 +22,7 @@ class WorkflowExecutionError(Exception):
 
 class WorkflowEngine:
 
+    @workflow_phase("start")
     async def execute_purchase_replenishment(
         self,
         *,
@@ -38,6 +42,7 @@ class WorkflowEngine:
             raise WorkflowExecutionError("Workflow is not registered.")
 
         workflow_id = str(uuid4())
+        trace.get_current_span().set_attribute("workflow.id", workflow_id)
         trace_id = get_current_trace_id()
 
         required = [
@@ -51,6 +56,8 @@ class WorkflowEngine:
 
         if missing:
             raise ValueError(f"Missing workflow fields: {', '.join(missing)}")
+
+        expected_total = calculate_total(payload["quantity"], payload["amount"])
 
         steps = [
             {
@@ -142,6 +149,17 @@ class WorkflowEngine:
             )
 
             proposal = self._result_data(proposal_result)
+            # Never create an approval for a malformed or changed monetary proposal.
+            proposed_order = approved_order_arguments(proposal)
+            if proposed_order != {
+                "supplier_id": str(payload["supplier_id"]).strip().upper(),
+                "product_id": str(payload["product_id"]).strip().upper(),
+                "quantity": payload["quantity"],
+                "amount": expected_total,
+            }:
+                raise WorkflowExecutionError(
+                    "Procurement proposal does not match the workflow input."
+                )
 
             # Human approval is required before creating the PO.
             # Store the exact proposal fields in the approval payload
@@ -162,7 +180,7 @@ class WorkflowEngine:
                 trace_id=trace_id,
             )
 
-            await workflow_service.update(
+            updated = await workflow_service.update(
                 workflow_id,
                 str(tenant_id),
                 {
@@ -176,7 +194,13 @@ class WorkflowEngine:
                         proposal,
                     ),
                 },
+                expected_status=WorkflowStatus.RUNNING.value,
             )
+
+            if not updated:
+                raise WorkflowExecutionError(
+                    "Workflow approval state could not be persisted."
+                )
 
             return {
                 "success": True,
@@ -189,16 +213,18 @@ class WorkflowEngine:
             }
 
         except Exception as exc:
-            await workflow_service.update(
+            await workflow_service.transition_terminal(
                 workflow_id,
                 str(tenant_id),
-                {
+                expected_statuses=(WorkflowStatus.RUNNING.value,),
+                updates={
                     "status": WorkflowStatus.FAILED.value,
                     "error": str(exc),
                 },
             )
             raise
 
+    @workflow_phase("resume")
     async def resume_approved_purchase_replenishment(
         self,
         *,
@@ -222,6 +248,8 @@ class WorkflowEngine:
 
         if not workflow:
             raise ValueError("Workflow not found.")
+
+        trace.get_current_span().set_attribute("workflow.id", workflow_id)
 
         # 2. Return the existing result if already completed.
         if workflow.get("status") == WorkflowStatus.COMPLETED.value:
@@ -274,45 +302,22 @@ class WorkflowEngine:
         if approval_payload.get("workflow_id") != workflow_id:
             raise WorkflowExecutionError("Approval does not belong to this workflow.")
 
-        required_fields = (
-            "supplier_id",
-            "product_id",
-            "quantity",
-            "amount",
-        )
-
-        # Support the flat approval payload currently created
-        # by execute_purchase_replenishment().
+        # Keep the original proposal intact for audit. Legacy pending approvals
+        # are intentionally not converted: an older retry may already have
+        # committed an order using a different monetary contract.
         proposal = approval_payload.get("purchase_order")
-
         if not isinstance(proposal, dict):
-            proposal = {field: approval_payload.get(field) for field in required_fields}
-
-        if any(proposal.get(field) is None for field in required_fields):
+            proposal = dict(approval_payload)
+        stored_proposal = workflow.get("purchase_order")
+        try:
+            order_arguments = approved_order_arguments(proposal)
+            stored_arguments = approved_order_arguments(stored_proposal)
+        except ValueError as exc:
+            raise WorkflowExecutionError(str(exc)) from exc
+        if stored_arguments != order_arguments:
             raise WorkflowExecutionError(
-                "Approved purchase order proposal is invalid or missing required fields."
+                "Approved proposal does not match the stored purchase proposal."
             )
-
-        required_fields = (
-            "supplier_id",
-            "product_id",
-            "quantity",
-            "amount",
-        )
-
-        if any(proposal.get(field) is None for field in required_fields):
-            raise WorkflowExecutionError(
-                "Approved purchase order is missing required fields."
-            )
-
-        # Ensure the approved proposal has not changed since workflow creation.
-        stored_proposal = workflow.get("purchase_order") or {}
-
-        for field in required_fields:
-            if str(stored_proposal.get(field)) != str(proposal.get(field)):
-                raise WorkflowExecutionError(
-                    f"Approved proposal mismatch for field: {field}"
-                )
 
         # 5. Use a stable key so repeated resume requests cannot
         # create duplicate purchase orders.
@@ -321,12 +326,7 @@ class WorkflowEngine:
         try:
             result = await tool_executor.execute(
                 tool_name="create_purchase_order",
-                arguments={
-                    "supplier_id": proposal["supplier_id"],
-                    "product_id": proposal["product_id"],
-                    "quantity": proposal["quantity"],
-                    "amount": proposal["amount"],
-                },
+                arguments=order_arguments,
                 user=user,
                 idempotency_key=idempotency_key,
                 verified_approval=approval,
@@ -351,10 +351,14 @@ class WorkflowEngine:
             )
 
         # 6. Only mark the workflow completed after successful PO creation.
-        updated = await workflow_service.update(
+        updated = await workflow_service.transition_terminal(
             workflow_id,
             str(tenant_id),
-            {
+            expected_statuses=(
+                WorkflowStatus.WAITING_FOR_APPROVAL.value,
+                WorkflowStatus.APPROVED.value,
+            ),
+            updates={
                 "status": WorkflowStatus.COMPLETED.value,
                 "purchase_order_proposal": proposal,
                 "purchase_order": purchase_order,
@@ -371,6 +375,19 @@ class WorkflowEngine:
         )
 
         if not updated:
+            # Another request may have already persisted the same idempotent PO.
+            latest = await workflow_service.get(
+                workflow_id=workflow_id, tenant_id=str(tenant_id)
+            )
+            if latest and latest.get("status") == WorkflowStatus.COMPLETED.value:
+                return {
+                    "success": True,
+                    "workflow_id": workflow_id,
+                    "status": WorkflowStatus.COMPLETED.value,
+                    "purchase_order": latest.get("purchase_order"),
+                    "message": "Purchase order was already created.",
+                    "idempotent_replay": True,
+                }
             raise WorkflowExecutionError(
                 "Purchase order was created, but workflow status could not be updated. "
                 "Retrying with the same workflow ID will reuse the idempotent result."
@@ -413,7 +430,9 @@ class WorkflowEngine:
             },
         )
 
-        result = await agent.run(task=task, context=context)
+        result = await run_instrumented_agent(
+            agent, task=task, context=context, source="workflow"
+        )
 
         if not result.success:
             raise WorkflowExecutionError(

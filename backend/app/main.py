@@ -4,18 +4,26 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.router import api_router
 from app.config import settings
 from app.lifespan import lifespan
-from app.observability.telemetry import initialize_telemetry
+
+from app.observability.telemetry import (
+    initialize_telemetry,
+)
+
+# ============================================================
+# APPLICATION INITIALIZATION
+# ============================================================
 
 app = FastAPI(
     title=settings.app_name,
-    description="Enterprise Agentic AI Platform for Supply Chain Intelligence",
+    description=("Enterprise Agentic AI Platform " "for Supply Chain Intelligence"),
     version="0.1.0",
     debug=settings.debug,
     lifespan=lifespan,
 )
 
+
 # ============================================================
-# CORS — allow the local React/Vite frontend
+# CORS — ALLOW LOCAL REACT / VITE FRONTEND
 # ============================================================
 
 app.add_middleware(
@@ -23,17 +31,20 @@ app.add_middleware(
     allow_origins=[
         "http://localhost:5173",
         "http://127.0.0.1:5173",
+        "http://localhost:5174",
     ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
+
 # ============================================================
-# OPENTELEMETRY
+# OPENTELEMETRY INITIALIZATION
 # ============================================================
 
 initialize_telemetry(app)
+
 
 # ============================================================
 # API ROUTES
@@ -45,8 +56,14 @@ app.include_router(
 )
 
 
+# ============================================================
+# ROOT ENDPOINT
+# ============================================================
+
+
 @app.get("/")
 async def root():
+
     return {
         "service": settings.app_name,
         "status": "running",

@@ -9,15 +9,15 @@ class InventoryService:
     async def get_inventory(
         self,
         product_id: str,
-        tenant_id: Optional[str] = None,
+        tenant_id: str,
     ) -> Optional[Dict[str, Any]]:
+        if not isinstance(tenant_id, str) or not tenant_id.strip():
+            raise ValueError("Authenticated tenant context is required.")
+
         db = MongoDB.get_database()
         collection = db[self.COLLECTION_NAME]
 
-        query: Dict[str, Any] = {"product_id": product_id}
-
-        if tenant_id:
-            query["tenant_id"] = tenant_id
+        query: Dict[str, Any] = {"product_id": product_id, "tenant_id": tenant_id}
 
         document = await collection.find_one(query, {"_id": 0})
 

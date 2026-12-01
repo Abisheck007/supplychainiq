@@ -26,8 +26,8 @@ workflow_failure_counter = meter.create_counter(
 )
 
 workflow_duration = meter.create_histogram(
-    name="supplychainiq.workflow.duration",
-    description="Workflow execution duration.",
+    name="supplychainiq.workflow.duration.v2",
+    description="Workflow elapsed duration from creation to completion or failure, including approval wait.",
     unit="ms",
 )
 
@@ -124,7 +124,7 @@ cost_event_counter = meter.create_counter(
 
 def record_workflow_success(
     workflow_name: str,
-    duration_ms: float,
+    duration_ms: float | None,
 ) -> None:
 
     workflow_counter.add(
@@ -135,17 +135,16 @@ def record_workflow_success(
         },
     )
 
-    workflow_duration.record(
-        duration_ms,
-        {
-            "workflow.name": workflow_name,
-        },
-    )
+    if duration_ms is not None:
+        workflow_duration.record(
+            duration_ms,
+            {"workflow.name": workflow_name},
+        )
 
 
 def record_workflow_failure(
     workflow_name: str,
-    duration_ms: float,
+    duration_ms: float | None,
 ) -> None:
 
     workflow_counter.add(
@@ -163,12 +162,11 @@ def record_workflow_failure(
         },
     )
 
-    workflow_duration.record(
-        duration_ms,
-        {
-            "workflow.name": workflow_name,
-        },
-    )
+    if duration_ms is not None:
+        workflow_duration.record(
+            duration_ms,
+            {"workflow.name": workflow_name},
+        )
 
 
 # ==========================================================
@@ -338,3 +336,19 @@ def record_cost(
         1,
         attributes,
     )
+
+
+# Separate quality outcome from the number of evaluation attempts.
+evaluation_outcomes = meter.create_counter(
+    name="supplychainiq.evaluation.outcomes", unit="1",
+    description="Evaluation outcomes: passed, failed quality threshold, or execution error.",
+)
+evaluation_duration = meter.create_histogram(
+    name="supplychainiq.evaluation.duration", unit="ms",
+    description="Duration of a supported evaluation attempt.",
+)
+
+def record_evaluation_outcome(evaluation_type: str, outcome: str, duration_ms: float) -> None:
+    attributes = {"evaluation.type": evaluation_type, "evaluation.outcome": outcome}
+    evaluation_outcomes.add(1, attributes)
+    evaluation_duration.record(duration_ms, attributes)

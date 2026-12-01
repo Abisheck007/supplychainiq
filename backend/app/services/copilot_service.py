@@ -1,6 +1,7 @@
 import logging
 import re
 import uuid
+from app.observability.execution import run_instrumented_agent
 from typing import Any
 
 from app.agents.base.agent_context import AgentContext
@@ -64,7 +65,7 @@ class CopilotService:
             return "inventory_agent"
 
         # Supplier IDs are strong supplier indicators.
-        if re.search(r"\bsup\d+\b", text, re.IGNORECASE):
+        if SupplierAgent._extract_supplier_id(text) is not None:
             return "supplier_agent"
 
         inventory_keywords = (
@@ -188,9 +189,11 @@ class CopilotService:
         # -----------------------------------------------------
 
         try:
-            result = await agent.run(
+            result = await run_instrumented_agent(
+                agent,
                 task=message,
                 context=context,
+                source="copilot",
             )
 
             # -------------------------------------------------

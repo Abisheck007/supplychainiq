@@ -4,6 +4,7 @@ from typing import Any
 import math
 from pymongo.errors import DuplicateKeyError
 from app.database.mongodb.connection import MongoDB
+from app.reliability.unique_index import require_tenant_idempotency_index
 
 
 class PurchaseOrderError(Exception):
@@ -46,6 +47,7 @@ class PurchaseOrderService:
             raise ValueError("amount must be a finite positive number.")
 
         db = MongoDB.get_database()
+        await require_tenant_idempotency_index(db["purchase_orders"])
 
         # These lookups assume supplier and inventory records are
         # tenant-scoped and contain tenant_id.

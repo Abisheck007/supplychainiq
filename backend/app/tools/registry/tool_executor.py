@@ -1,6 +1,8 @@
 from typing import Any, Dict, Optional
 import hashlib
 import json
+import logging
+from time import perf_counter
 
 from app.guardrails.tool.tool_guardrail import run_tool_guardrail
 
@@ -23,6 +25,8 @@ from app.reliability.timeout import (
 )
 
 from app.tools.registry.tool_registry import tool_registry
+
+logger = logging.getLogger(__name__)
 
 
 class ToolExecutionError(Exception):
@@ -99,7 +103,11 @@ class ToolExecutor:
 
         return await retry_async(
             execute_with_timeout,
-            max_attempts=self.DEFAULT_MAX_ATTEMPTS,
+            max_attempts=(
+                1
+                if (tool_name in self.MUTATING_TOOLS or not tool.read_only)
+                else self.DEFAULT_MAX_ATTEMPTS
+            ),
             base_delay=self.DEFAULT_BASE_DELAY,
             max_delay=self.DEFAULT_MAX_DELAY,
         )
@@ -156,21 +164,22 @@ class ToolExecutor:
         self,
         tool_name: str,
         arguments: Dict[str, Any],
-        role: str = "admin",
+        role: Optional[str] = None,
         user: Optional[Dict[str, Any]] = None,
         idempotency_key: Optional[str] = None,
         verified_approval: Optional[Dict[str, Any]] = None,
+        *,
+        guardrail_events: Optional[list] = None,
     ) -> Dict[str, Any]:
         arguments = dict(arguments or {})
 
         # --------------------------------------------------------
         # 1. Resolve authenticated user context
         # --------------------------------------------------------
-        if user is None:
-            user = {"role": role}
-        else:
-            user = dict(user)
-            role = user.get("role", role)
+        if not user or not user.get("user_id") or not user.get("role"):
+            raise ToolPermissionDeniedError("Authenticated user context is required.")
+        user = dict(user)
+        role = user["role"]
 
         tenant_id = user.get("tenant_id")
         trace_id = get_current_trace_id()
@@ -186,7 +195,7 @@ class ToolExecutor:
         # Never accept a caller-controlled tenant for purchase orders.
         # The trusted tenant will be injected below from authenticated
         # user context, after guardrail validation of client arguments.
-        if tool_name in {"create_purchase_order", "get_supplier"}:
+        if tool_name in {"create_purchase_order", "get_supplier", "get_inventory"}:
             if "tenant_id" in arguments:
                 raise ToolPermissionDeniedError(
                     "Do not supply tenant_id in tool arguments. "
@@ -204,6 +213,8 @@ class ToolExecutor:
                 "supplychain.trace_id": trace_id,
             },
         ) as tool_span:
+            execution_started = None
+            owns_record = False
             try:
                 # ------------------------------------------------
                 # 4. Tool guardrail
@@ -213,7 +224,13 @@ class ToolExecutor:
                     arguments=arguments,
                     user=user,
                     verified_approval=verified_approval,
+                    idempotency_key=idempotency_key,
                 )
+
+                if guardrail_events is not None:
+                    guardrail_events.extend(
+                        result.model_dump() for result in guardrail_results
+                    )
 
                 if guardrail_result is False:
                     tool_span.set_attribute("tool.status", "blocked")
@@ -253,6 +270,8 @@ class ToolExecutor:
                         "before execution."
                     )
 
+                if guardrail_result is not True:
+                    raise ToolPermissionDeniedError("Unknown guardrail decision.")
                 tool_span.set_attribute("tool.status", "allowed")
 
                 # ------------------------------------------------
@@ -260,7 +279,11 @@ class ToolExecutor:
                 # ------------------------------------------------
                 execution_arguments = dict(arguments)
 
-                if tool_name in {"get_supplier", "create_purchase_order"}:
+                if tool_name in {
+                    "get_supplier",
+                    "create_purchase_order",
+                    "get_inventory",
+                }:
 
                     if not tenant_id:
                         raise ToolPermissionDeniedError(
@@ -268,9 +291,6 @@ class ToolExecutor:
                             "for this tool execution."
                         )
 
-                    execution_arguments["tenant_id"] = str(tenant_id)
-
-                    # Never trust a tenant ID supplied by the caller.
                     execution_arguments["tenant_id"] = str(tenant_id)
 
                 # ------------------------------------------------
@@ -316,6 +336,7 @@ class ToolExecutor:
                         metadata={"trace_id": trace_id},
                     )
 
+                    owns_record = idempotency_record.get("status") == "processing"
                     # Replay the original response for a completed
                     # operation using the same key and same request.
                     if idempotency_record.get(
@@ -335,9 +356,13 @@ class ToolExecutor:
                             "idempotent_replay": True,
                         }
 
+                if is_mutating_tool and not owns_record:
+                    raise ToolExecutionError("Idempotency claim was not acquired.")
+
                 # ------------------------------------------------
                 # 9. Circuit breaker -> retry -> timeout -> tool
                 # ------------------------------------------------
+                execution_started = perf_counter()
                 result = await self._execute_with_circuit_breaker(
                     tool=tool,
                     tool_name=tool_name,
@@ -348,11 +373,16 @@ class ToolExecutor:
                 # 10. Mark mutation as completed
                 # ------------------------------------------------
                 if is_mutating_tool and tenant_id and idempotency_key:
-                    await idempotency_store.complete(
+                    completed = await idempotency_store.complete(
                         tenant_id=str(tenant_id),
                         idempotency_key=idempotency_key,
                         response=result,
                     )
+                    if not completed:
+                        raise ToolExecutionError(
+                            "Operation completed but its idempotency record could not be finalized; reconcile before retrying."
+                        )
+                    owns_record = False
 
                 # ------------------------------------------------
                 # 11. Record success
@@ -362,6 +392,7 @@ class ToolExecutor:
                 record_tool_execution(
                     tool_name=tool_name,
                     status="success",
+                    duration_ms=(perf_counter() - execution_started) * 1000,
                 )
 
                 return {
@@ -376,13 +407,12 @@ class ToolExecutor:
             # ----------------------------------------------------
             except CircuitOpenError as exc:
                 await self._fail_idempotency_safely(
-                    tenant_id=tenant_id,
+                    tenant_id=tenant_id if owns_record else None,
                     idempotency_key=idempotency_key,
                     error=("Circuit breaker is open; the tool " "was not executed."),
                 )
 
                 tool_span.set_attribute("tool.status", "circuit_open")
-                tool_span.record_exception(exc)
 
                 record_tool_execution(
                     tool_name=tool_name,
@@ -399,17 +429,29 @@ class ToolExecutor:
             # ----------------------------------------------------
             except RetryExhaustedError as exc:
                 await self._fail_idempotency_safely(
-                    tenant_id=tenant_id,
+                    tenant_id=(
+                        tenant_id
+                        if owns_record
+                        and (
+                            tool_name == "create_purchase_order"
+                            or execution_started is None
+                        )
+                        else None
+                    ),
                     idempotency_key=idempotency_key,
-                    error=str(exc),
+                    error=type(exc).__name__,
                 )
 
                 tool_span.set_attribute("tool.status", "retry_exhausted")
-                tool_span.record_exception(exc)
 
                 record_tool_execution(
                     tool_name=tool_name,
                     status="retry_exhausted",
+                    duration_ms=(
+                        (perf_counter() - execution_started) * 1000
+                        if execution_started is not None
+                        else None
+                    ),
                 )
 
                 raise ToolExecutionError(
@@ -421,17 +463,29 @@ class ToolExecutor:
             # ----------------------------------------------------
             except OperationTimeoutError as exc:
                 await self._fail_idempotency_safely(
-                    tenant_id=tenant_id,
+                    tenant_id=(
+                        tenant_id
+                        if owns_record
+                        and (
+                            tool_name == "create_purchase_order"
+                            or execution_started is None
+                        )
+                        else None
+                    ),
                     idempotency_key=idempotency_key,
-                    error=str(exc),
+                    error=type(exc).__name__,
                 )
 
                 tool_span.set_attribute("tool.status", "timeout")
-                tool_span.record_exception(exc)
 
                 record_tool_execution(
                     tool_name=tool_name,
                     status="timeout",
+                    duration_ms=(
+                        (perf_counter() - execution_started) * 1000
+                        if execution_started is not None
+                        else None
+                    ),
                 )
 
                 raise ToolExecutionError(f"Tool '{tool_name}' timed out.") from exc
@@ -441,7 +495,6 @@ class ToolExecutor:
             # ----------------------------------------------------
             except IdempotencyConflictError as exc:
                 tool_span.set_attribute("tool.status", "idempotency_conflict")
-                tool_span.record_exception(exc)
 
                 record_tool_execution(
                     tool_name=tool_name,
@@ -462,22 +515,40 @@ class ToolExecutor:
             # Unexpected failure
             # ----------------------------------------------------
             except Exception as exc:
+                logger.error(
+                    "Tool execution failed: tool=%s error_type=%s trace_id=%s",
+                    tool_name,
+                    type(exc).__name__,
+                    trace_id,
+                )
                 await self._fail_idempotency_safely(
-                    tenant_id=tenant_id,
+                    tenant_id=(
+                        tenant_id
+                        if owns_record
+                        and (
+                            tool_name == "create_purchase_order"
+                            or execution_started is None
+                        )
+                        else None
+                    ),
                     idempotency_key=idempotency_key,
-                    error=str(exc),
+                    error=type(exc).__name__,
                 )
 
                 tool_span.set_attribute("tool.status", "failed")
-                tool_span.record_exception(exc)
 
                 record_tool_execution(
                     tool_name=tool_name,
                     status="failed",
+                    duration_ms=(
+                        (perf_counter() - execution_started) * 1000
+                        if execution_started is not None
+                        else None
+                    ),
                 )
 
                 raise ToolExecutionError(
-                    f"Tool '{tool_name}' execution failed: {exc}"
+                    f"Tool '{tool_name}' execution failed. Check backend logs."
                 ) from exc
 
 

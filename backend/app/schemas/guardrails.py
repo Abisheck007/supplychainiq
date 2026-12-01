@@ -31,4 +31,4 @@ class GuardrailResult(BaseModel):
 
 class ToolGuardrailRequest(BaseModel):
     tool_name: str
-    arguments: dict[str, Any] = {}
+    arguments: dict[str, Any] = Field(default_factory=dict)

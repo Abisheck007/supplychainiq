@@ -135,9 +135,9 @@ class Planner:
     ) -> str | None:
 
         match = re.search(
-            r"\bSUP\d+\b",
+            r"(?<![\w-])SUP-?\d+(?![\w-])",
             task,
-            re.IGNORECASE,
+            re.IGNORECASE | re.ASCII,
         )
 
         if not match:

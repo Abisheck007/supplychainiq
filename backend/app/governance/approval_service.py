@@ -66,6 +66,7 @@ class ApprovalService:
         if not approver.get("tenant_id") or not approver.get("user_id"):
             raise ValueError("Authenticated approver and tenant context are required.")
 
+        AuthorizationService.require_permission(approver, "approval.approve")
         database = MongoDB.get_database()
 
         request = await database[cls.COLLECTION_NAME].find_one(

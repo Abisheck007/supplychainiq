@@ -1,3 +1,5 @@
+import re
+
 from app.agents.base.agent_context import AgentContext
 from app.agents.base.agent_result import AgentResult
 from app.agents.base.base_agent import BaseAgent
@@ -89,17 +91,12 @@ class SupplierAgent(BaseAgent):
         Extract a supplier ID from the task.
 
         Examples:
-        SUP001
+        SUP001 or SUP-1001
         supplier SUP001
         get supplier SUP001
         """
 
-        words = task.replace(",", " ").split()
-
-        for word in words:
-            cleaned = word.strip().upper()
-
-            if cleaned.startswith("SUP") and cleaned[3:].isdigit():
-                return cleaned
-
-        return None
+        match = re.search(
+            r"(?<![\w-])SUP-?\d+(?![\w-])", task, re.IGNORECASE | re.ASCII
+        )
+        return match.group(0).upper() if match else None

@@ -15,8 +15,11 @@ class EvaluationDatasetManager:
         description: str,
         samples: List[Dict[str, Any]],
         user_id: str,
+        tenant_id: str,
     ) -> str:
 
+        if not isinstance(tenant_id, str) or not tenant_id.strip():
+            raise ValueError("Tenant required")
         database = MongoDB.get_database()
 
         document = {
@@ -24,6 +27,7 @@ class EvaluationDatasetManager:
             "description": description,
             "samples": samples,
             "user_id": user_id,
+            "tenant_id": tenant_id,
             "created_at": datetime.now(timezone.utc),
         }
 
@@ -35,14 +39,19 @@ class EvaluationDatasetManager:
         self,
         *,
         dataset_id: str,
+        tenant_id: str,
     ) -> Dict[str, Any] | None:
 
         from bson import ObjectId
 
+        if not isinstance(tenant_id, str) or not tenant_id.strip():
+            raise ValueError("Tenant required")
         database = MongoDB.get_database()
 
+        if not ObjectId.is_valid(dataset_id):
+            return None
         document = await database[self.COLLECTION].find_one(
-            {"_id": ObjectId(dataset_id)}
+            {"_id": ObjectId(dataset_id), "tenant_id": tenant_id}
         )
 
         if not document:

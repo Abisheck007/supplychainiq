@@ -1,3 +1,5 @@
+"""OpenTelemetry span helpers; public signatures retained."""
+
 from __future__ import annotations
 
 from contextlib import contextmanager
@@ -7,110 +9,51 @@ from opentelemetry import trace
 from opentelemetry.trace import Span
 
 TRACER_NAME = "supplychainiq"
-
-
-tracer = trace.get_tracer(
-    TRACER_NAME,
-)
+tracer = trace.get_tracer(TRACER_NAME)
 
 
 @contextmanager
-def span(
-    name: str,
-    attributes: Optional[dict[str, Any]] = None,
-) -> Iterator[Span]:
-    """
-    Create a SupplyChainIQ OpenTelemetry span.
-    """
-
-    with tracer.start_as_current_span(name) as current_span:
-
+def span(name: str, attributes: Optional[dict[str, Any]] = None) -> Iterator[Span]:
+    # Avoid leaking database, supplier or customer data in exception events.
+    # Preserve error status without exception message or stack trace.
+    with tracer.start_as_current_span(
+        name,
+        record_exception=False,
+        set_status_on_exception=False,
+    ) as current_span:
         if attributes:
-            for key, value in attributes.items():
-
-                if value is None:
-                    continue
-
-                current_span.set_attribute(
-                    key,
-                    str(value),
-                )
-
+            add_span_attributes(current_span, attributes)
         try:
             yield current_span
-
-        except Exception as exc:
-
-            current_span.record_exception(
-                exc,
-            )
-
-            current_span.set_status(
-                trace.Status(
-                    trace.StatusCode.ERROR,
-                    str(exc),
-                )
-            )
-
+        except BaseException:
+            current_span.set_status(trace.Status(trace.StatusCode.ERROR))
             raise
 
 
-def add_span_attributes(
-    span_obj: Span,
-    attributes: dict[str, Any],
-) -> None:
-    """
-    Safely add attributes to an existing span.
-    """
-
+def add_span_attributes(span_obj: Span, attributes: dict[str, Any]) -> None:
+    if not span_obj.is_recording():
+        return
     for key, value in attributes.items():
-
-        if value is None:
+        if not isinstance(key, str) or not key or value is None:
             continue
-
-        span_obj.set_attribute(
-            key,
-            str(value),
-        )
+        if type(value) in (str, bool, int, float):
+            span_obj.set_attribute(key, value)
+        elif isinstance(value, (list, tuple)) and (
+            not value
+            or (
+                type(value[0]) in (str, bool, int, float)
+                and all(type(v) is type(value[0]) for v in value)
+            )
+        ):
+            span_obj.set_attribute(key, tuple(value))
+        # Do not stringify arbitrary objects/dicts into telemetry.
 
 
 def get_current_trace_id() -> Optional[str]:
-    """
-    Return the current OpenTelemetry trace ID.
-    """
-
-    current_span = trace.get_current_span()
-
-    if current_span is None:
-        return None
-
-    span_context = current_span.get_span_context()
-
-    if not span_context.is_valid:
-        return None
-
-    return format(
-        span_context.trace_id,
-        "032x",
-    )
+    context = trace.get_current_span().get_span_context()
+    return format(context.trace_id, "032x") if context.is_valid else None
 
 
 def get_current_span_id() -> Optional[str]:
-    """
-    Return the current OpenTelemetry span ID.
-    """
-
-    current_span = trace.get_current_span()
-
-    if current_span is None:
-        return None
-
-    span_context = current_span.get_span_context()
-
-    if not span_context.is_valid:
-        return None
-
-    return format(
-        span_context.span_id,
-        "016x",
-    )
+    context = trace.get_current_span().get_span_context()
+    return format(context.span_id, "016x") if context.is_valid else None

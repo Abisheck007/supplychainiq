@@ -7,6 +7,10 @@ from fastapi import (
 )
 
 from app.dependencies import get_current_user
+from app.api.v1.approvals import (
+    approve_request as approve_linked_request,
+    reject_request as reject_linked_request,
+)
 
 from app.governance.authorization import (
     authorization_service,
@@ -174,45 +178,9 @@ async def approve_request(
     current_user: Dict[str, Any] = Depends(get_current_user),
 ):
 
-    authorization_service.require_permission(
-        current_user,
-        "approval.approve",
+    return await approve_linked_request(
+        approval_id=approval_id, payload=payload, current_user=current_user
     )
-
-    try:
-
-        result = await approval_service.approve(
-            approval_id=approval_id,
-            approver=current_user,
-            comment=payload.comment,
-        )
-
-    except ValueError as exc:
-
-        raise HTTPException(
-            status_code=400,
-            detail=str(exc),
-        ) from exc
-
-    await audit_service.record(
-        user=current_user,
-        event_type="approval_decision",
-        action="approve",
-        resource="approval_request",
-        resource_id=approval_id,
-        outcome="approved",
-        reason=payload.comment,
-    )
-
-    return {
-        "success": True,
-        **result,
-    }
-
-
-# =========================================================
-# REJECT
-# =========================================================
 
 
 @router.post("/approvals/{approval_id}/reject")
@@ -222,45 +190,9 @@ async def reject_request(
     current_user: Dict[str, Any] = Depends(get_current_user),
 ):
 
-    authorization_service.require_permission(
-        current_user,
-        "approval.approve",
+    return await reject_linked_request(
+        approval_id=approval_id, payload=payload, current_user=current_user
     )
-
-    try:
-
-        result = await approval_service.reject(
-            approval_id=approval_id,
-            approver=current_user,
-            comment=payload.comment,
-        )
-
-    except ValueError as exc:
-
-        raise HTTPException(
-            status_code=400,
-            detail=str(exc),
-        ) from exc
-
-    await audit_service.record(
-        user=current_user,
-        event_type="approval_decision",
-        action="reject",
-        resource="approval_request",
-        resource_id=approval_id,
-        outcome="rejected",
-        reason=payload.comment,
-    )
-
-    return {
-        "success": True,
-        **result,
-    }
-
-
-# =========================================================
-# AUDIT EVENTS
-# =========================================================
 
 
 @router.get("/audit")

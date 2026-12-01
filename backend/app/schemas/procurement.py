@@ -6,7 +6,12 @@ class PurchaseOrderCreateRequest(BaseModel):
     supplier_id: str = Field(min_length=1, max_length=100)
     product_id: str = Field(min_length=1, max_length=100)
     quantity: int = Field(gt=0, strict=True)
-    amount: float = Field(gt=0, allow_inf_nan=False)
+    amount: float = Field(
+        gt=0,
+        allow_inf_nan=False,
+        strict=True,
+        description="Total purchase order amount in INR, not unit price.",
+    )
 
 
 class PurchaseOrderResponse(BaseModel):

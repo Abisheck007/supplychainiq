@@ -17,6 +17,7 @@ from typing import Any
 from pymongo.errors import DuplicateKeyError
 
 from app.database.mongodb.connection import MongoDB
+from app.reliability.unique_index import require_tenant_idempotency_index
 
 
 class IdempotencyConflictError(Exception):
@@ -56,6 +57,7 @@ class IdempotencyStore:
             raise ValueError("operation is required.")
 
         database = MongoDB.get_database()
+        await require_tenant_idempotency_index(database[cls.COLLECTION_NAME])
 
         now = datetime.now(timezone.utc)
 
@@ -102,9 +104,8 @@ class IdempotencyStore:
             # Same idempotency key with different request
             # payload must never reuse the previous result.
             if (
-                request_hash is not None
-                and existing_request_hash is not None
-                and request_hash != existing_request_hash
+                existing.get("operation") != operation
+                or request_hash != existing_request_hash
             ):
                 raise IdempotencyConflictError(
                     "Idempotency key was already used with "
@@ -228,61 +229,6 @@ class IdempotencyStore:
         )
 
         return result.modified_count == 1
-
-    @classmethod
-    async def fail(
-        cls,
-        *,
-        tenant_id: str,
-        idempotency_key: str,
-        error: str,
-    ) -> bool:
-
-        database = MongoDB.get_database()
-
-        result = await database[cls.COLLECTION_NAME].update_one(
-            {
-                "tenant_id": tenant_id,
-                "idempotency_key": idempotency_key,
-                "status": "processing",
-            },
-            {
-                "$set": {
-                    "status": "failed",
-                    "error": error,
-                    "updated_at": datetime.now(timezone.utc),
-                }
-            },
-        )
-
-        return result.modified_count == 1
-
-    @classmethod
-    async def fail(
-        cls,
-        *,
-        tenant_id: str,
-        idempotency_key: str,
-        error: str,
-    ) -> bool:
-
-        database = MongoDB.get_database()
-
-        result = await database[cls.COLLECTION_NAME].update_one(
-            {
-                "tenant_id": tenant_id,
-                "idempotency_key": idempotency_key,
-            },
-            {
-                "$set": {
-                    "status": "failed",
-                    "error": error,
-                    "updated_at": datetime.now(timezone.utc),
-                }
-            },
-        )
-
-        return result.modified_count > 0
 
     @classmethod
     async def get_record(

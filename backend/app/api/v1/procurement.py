@@ -11,6 +11,7 @@ from fastapi import (
 )
 
 from app.dependencies import get_current_user
+from app.guardrails.tool.tool_guardrail import run_tool_guardrail
 from app.schemas.procurement import (
     PurchaseOrderCreateRequest,
     PurchaseOrderResponse,
@@ -121,6 +122,25 @@ async def create_purchase_order(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authenticated tenant context is missing.",
         )
+
+    # Direct API requests must obey the same registered tool policy.
+    # Workflow-bound keys are reserved for verified workflow resumption.
+    if idempotency_key.startswith("workflow:"):
+        raise HTTPException(
+            status_code=403, detail="Workflow idempotency keys are reserved."
+        )
+    decision, results = await run_tool_guardrail(
+        tool_name="create_purchase_order",
+        arguments=payload.model_dump(),
+        user=current_user,
+    )
+    if decision == "approval_required":
+        raise HTTPException(
+            status_code=409,
+            detail="Human approval required. Use the purchase replenishment workflow.",
+        )
+    if decision is not True:
+        raise HTTPException(status_code=403, detail="Purchase order blocked by policy.")
 
     try:
         return await PurchaseOrderService.create_purchase_order(

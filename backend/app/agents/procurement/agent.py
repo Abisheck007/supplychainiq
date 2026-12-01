@@ -1,4 +1,4 @@
-from typing import Any
+from app.schemas.procurement_pricing import PRICING_VERSION, calculate_total
 
 from app.agents.base.agent_context import AgentContext
 from app.agents.base.agent_result import AgentResult
@@ -38,18 +38,16 @@ class ProcurementAgent(BaseAgent):
             )
 
         try:
-            quantity = int(quantity)
-            amount = float(amount)
-
-            if quantity <= 0 or amount <= 0:
-                raise ValueError("Quantity and amount must be greater than zero.")
+            total = calculate_total(quantity, amount)
 
             proposal = {
                 "supplier_id": str(supplier_id).strip().upper(),
                 "product_id": str(product_id).strip().upper(),
                 "quantity": quantity,
                 "amount": amount,
-                "total_amount": round(quantity * amount, 2),
+                "unit_price": amount,
+                "total_amount": total,
+                "pricing_version": PRICING_VERSION,
                 "status": "pending_approval",
             }
 

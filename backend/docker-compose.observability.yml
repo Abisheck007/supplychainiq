@@ -1,3 +1,4 @@
+
 services:
 
   jaeger:
@@ -6,8 +7,7 @@ services:
     restart: unless-stopped
 
     ports:
-      - "16686:16686"
-
+      - "127.0.0.1:16686:16686"
 
   otel-collector:
     image: otel/opentelemetry-collector-contrib:latest
@@ -21,14 +21,13 @@ services:
       - ./observability/otel-collector-config.yaml:/etc/otelcol-contrib/config.yaml:ro
 
     ports:
-      - "4317:4317"
-      - "4318:4318"
-      - "8889:8889"
-      - "13133:13133"
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
+      - "127.0.0.1:8889:8889"
+      - "127.0.0.1:13133:13133"
 
     depends_on:
       - jaeger
-
 
   prometheus:
     image: prom/prometheus:latest
@@ -39,7 +38,7 @@ services:
       - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
 
     ports:
-      - "9090:9090"
+      - "127.0.0.1:9090:9090"
 
     depends_on:
       - otel-collector

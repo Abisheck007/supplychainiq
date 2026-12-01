@@ -21,14 +21,8 @@ from app.orchestration.orchestrator import (
     OrchestrationError,
 )
 
-from app.observability.tracing import (
-    span,
-    get_current_trace_id,
-)
-
-from app.observability.metrics import (
-    record_agent_execution,
-)
+from app.observability.tracing import get_current_trace_id
+from app.observability.execution import run_instrumented_agent
 
 router = APIRouter(
     prefix="/agents",
@@ -102,56 +96,18 @@ async def run_agent(
 
     try:
 
-        with span(
-            "supplychain.agent.request",
-            {
-                "agent.name": payload.agent_name,
-                "agent.task": payload.task,
-            },
-        ) as agent_span:
-
-            # --------------------------------------------------
-            # Attach current OpenTelemetry trace ID
-            # --------------------------------------------------
-
-            if trace_id:
-                agent_span.set_attribute(
-                    "supplychain.trace_id",
-                    trace_id,
-                )
-
-            # --------------------------------------------------
-            # Create AgentContext
-            # --------------------------------------------------
-
-            context = AgentContext(
-                user=current_user,
-                trace_id=trace_id,
-                metadata=payload.metadata or {},
-            )
-
-            # --------------------------------------------------
-            # Execute Agent
-            # --------------------------------------------------
-
-            result = await agent.run(
-                task=payload.task,
-                context=context,
-            )
-
-            # --------------------------------------------------
-            # Record Agent Metric
-            # --------------------------------------------------
-
-            record_agent_execution(
-                agent_name=payload.agent_name,
-            )
-
-            # --------------------------------------------------
-            # Return Agent Result
-            # --------------------------------------------------
-
-            return result.to_dict()
+        context = AgentContext(
+            user=current_user,
+            trace_id=trace_id,
+            metadata=payload.metadata or {},
+        )
+        result = await run_instrumented_agent(
+            agent,
+            task=payload.task,
+            context=context,
+            source="agent_api",
+        )
+        return result.to_dict()
 
     # ======================================================
     # PERMISSION ERROR
@@ -183,7 +139,7 @@ async def run_agent(
 
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=(f"Agent execution failed: {str(exc)}"),
+            detail="Agent execution failed.",
         )
 
 

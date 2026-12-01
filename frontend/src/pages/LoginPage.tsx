@@ -1,5 +1,5 @@
 
-import { FormEvent, useState } from "react";
+import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { Boxes, Eye, EyeOff, LockKeyhole, Mail, Building2 } from "lucide-react";
 import { login } from "../services/auth";
