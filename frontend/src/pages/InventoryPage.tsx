@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { apiRequest } from "../services/api";
 import "./inventory.css";
 
@@ -17,7 +17,7 @@ export default function InventoryPage() {
   const [error, setError] = useState("");
   const [searched, setSearched] = useState(false);
 
-  async function searchInventory(event: React.FormEvent<HTMLFormElement>) {
+  async function searchInventory(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     const id = productId.trim();
@@ -56,55 +56,80 @@ export default function InventoryPage() {
   }
 
   return (
-    <section className="page-container">
-      <h1>Inventory</h1>
-      <p>Search and review inventory for your supply chain.</p>
-
-      <form onSubmit={searchInventory} className="search-form">
-        <label htmlFor="inventory-product-id">Product ID</label>
-
-        <input
-          id="inventory-product-id"
-          value={productId}
-          onChange={(event) => setProductId(event.target.value)}
-          placeholder="Example: P1001"
-          autoComplete="off"
-          required
-        />
-
-        <button type="submit" disabled={loading}>
-          {loading ? "Searching..." : "Search inventory"}
-        </button>
-      </form>
-
-      {error && (
-        <p className="error-message" role="alert">
-          {error}
+    <section className="inventory-page">
+      <header className="inventory-page__header">
+        <span className="inventory-page__eyebrow">SUPPLY CHAIN OPERATIONS</span>
+        <h1>Inventory</h1>
+        <p className="inventory-page__subtitle">
+          Search and review inventory for your supply chain.
         </p>
-      )}
+      </header>
 
-      {loading && <p role="status">Loading inventory details...</p>}
+      <div className="inventory-panel">
+        <h2 className="inventory-panel__title">Inventory search</h2>
+        <p className="inventory-panel__description">
+          Search inventory by product ID.
+        </p>
+
+        <form className="inventory-search" onSubmit={searchInventory}>
+          <label htmlFor="inventory-product-id">Product ID</label>
+
+          <div className="inventory-search__controls">
+            <input
+              id="inventory-product-id"
+              value={productId}
+              onChange={(event) => setProductId(event.target.value)}
+              placeholder="Example: P1001"
+              autoComplete="off"
+              required
+            />
+
+            <button type="submit" disabled={loading}>
+              {loading ? "Searching..." : "Search inventory"}
+            </button>
+          </div>
+        </form>
+
+        {error && (
+          <p className="inventory-feedback inventory-feedback--error" role="alert">
+            {error}
+          </p>
+        )}
+
+        {loading && (
+          <p className="inventory-feedback inventory-feedback--loading" role="status">
+            Loading inventory details...
+          </p>
+        )}
+      </div>
 
       {searched && record && (
-        <div className="data-card">
+        <div className="inventory-result">
           <h2>Inventory details</h2>
 
-          <p>
-            <strong>Product ID:</strong> {record.product_id}
-          </p>
+          <div className="inventory-result__grid">
+            <div className="inventory-result__item">
+              <span className="inventory-result__label">Product ID</span>
+              <span className="inventory-result__value">{record.product_id}</span>
+            </div>
 
-          <p>
-            <strong>Available quantity:</strong> {record.quantity}
-          </p>
+            <div className="inventory-result__item">
+              <span className="inventory-result__label">Available quantity</span>
+              <span className="inventory-result__value">{record.quantity}</span>
+            </div>
 
-          <p>
-            <strong>Warehouse:</strong>{" "}
-            {record.warehouse ?? "Not specified"}
-          </p>
+            <div className="inventory-result__item">
+              <span className="inventory-result__label">Warehouse</span>
+              <span className="inventory-result__value">
+                {record.warehouse ?? "Not specified"}
+              </span>
+            </div>
 
-          <p>
-            <strong>Status:</strong> {record.status}
-          </p>
+            <div className="inventory-result__item">
+              <span className="inventory-result__label">Status</span>
+              <span className="inventory-result__value">{record.status}</span>
+            </div>
+          </div>
         </div>
       )}
     </section>
